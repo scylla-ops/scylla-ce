@@ -7,6 +7,8 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-11-30
+
 ### Changed
 
 - The header of `install.sh` and the README now say that the Linux agent install adds its service
@@ -380,7 +382,8 @@ place: read the **Breaking** entries of Changed before you move from 0.6.
   each released migration, and a test fails when a released migration changes or goes, or when a
   migration has a CR. The SpiceDB schema also only grows.
 
-[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.3...HEAD
+[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.4...HEAD
+[0.7.4]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.0...v0.7.1
