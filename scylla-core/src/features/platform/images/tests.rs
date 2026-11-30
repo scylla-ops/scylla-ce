@@ -5,7 +5,7 @@ use std::io::Cursor;
 use image::{ImageFormat, Rgba, RgbaImage};
 use scylla_domain::platform::images::{GlyphAvatar, Image};
 use scylla_domain::DomainError;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::glyph;
 use super::raster::square_png;
@@ -36,6 +36,26 @@ fn picture(width: u32, height: u32, format: ImageFormat) -> Vec<u8> {
 fn read(png: &[u8]) -> RgbaImage {
     let image = image::load_from_memory_with_format(png, ImageFormat::Png).unwrap();
     image.into_rgba8()
+}
+
+/// Reads the square tint of the SVG of a glyph avatar: its center and its half side, in the units
+/// of the frame.
+fn tint(svg: &str) -> ((f64, f64), f64) {
+    // Find the path of the tint.
+    let head = "opacity=\".2\" d=\"M";
+    let start = svg.find(head).unwrap() + head.len();
+    let path = &svg[start..start + svg[start..].find('"').unwrap()];
+
+    // Read its first corner and its side.
+    let mut parts = path.split(['h', 'v']);
+    let corner: Vec<f64> = parts
+        .next()
+        .unwrap()
+        .split(' ')
+        .map(|value| value.parse().unwrap())
+        .collect();
+    let half = parts.next().unwrap().parse::<f64>().unwrap() / 2.0;
+    ((corner[0] + half, corner[1] + half), half)
 }
 
 /// A PNG, a JPEG and a WebP each give a square PNG of `Image::SIDE` pixels.
@@ -132,6 +152,57 @@ fn glyph_draw_gives_the_svg_of_the_web_app() {
 
         // then
         assert_eq!(svg, fixture["svg"].as_str().unwrap(), "{name}");
+    }
+}
+
+/// Only a straight line with a glyph gradient gets a gradient in the units of the drawing: a line
+/// with a solid glyph and a shape with an area keep their paint.
+#[test]
+fn glyph_draw_gives_a_drawing_gradient_only_to_a_line_with_a_gradient() {
+    // given
+    let fixtures: Vec<Value> = serde_json::from_str(GLYPH_FIXTURES).unwrap();
+    let avatar = |shape: &str, fill: &str| -> GlyphAvatar {
+        let mut options = fixtures[0]["avatar"].clone();
+        options["shape"] = json!(shape);
+        options["glyph"] = json!({ "colors": ["#f97316", "#ec4899"], "fill": fill, "angle": 45 });
+        serde_json::from_value(options).unwrap()
+    };
+
+    // when
+    let line = glyph::draw(&avatar("variant06", "linear")).unwrap();
+    let solid = glyph::draw(&avatar("variant06", "solid")).unwrap();
+    let area = glyph::draw(&avatar("variant07", "linear")).unwrap();
+
+    // then
+    assert!(line.contains("-line\" gradientUnits=\"userSpaceOnUse\""));
+    assert!(line.contains("rotate(45, 27.16, 18.665)"));
+    assert!(!solid.contains("userSpaceOnUse"));
+    assert!(!area.contains("userSpaceOnUse"));
+}
+
+/// The tint and the shoulders of a glyph avatar overflow its frame: no mask cuts them, and the
+/// tint fills the corners at each rotation, also at the smallest size.
+#[test]
+fn glyph_draw_lets_the_tint_and_the_shoulders_overflow_the_frame() {
+    for scale in [GlyphAvatar::MIN_SCALE, GlyphAvatar::DEFAULT_SCALE] {
+        // given
+        let fixtures: Vec<Value> = serde_json::from_str(GLYPH_FIXTURES).unwrap();
+        let mut options = fixtures[0]["avatar"].clone();
+        options["rotate"] = json!(45);
+        options["scale"] = json!(scale);
+        let avatar: GlyphAvatar = serde_json::from_value(options).unwrap();
+
+        // when
+        let svg = glyph::draw(&avatar).unwrap();
+
+        // then
+        let (center, half) = tint(&svg);
+        assert!(!svg.contains("mask"), "{scale}");
+        assert_eq!(center, (36.0, 36.0), "{scale}");
+        assert!(
+            half * f64::from(scale) / 100.0 >= 36f64.hypot(36.0),
+            "{scale}"
+        );
     }
 }
 

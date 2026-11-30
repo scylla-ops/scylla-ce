@@ -7,6 +7,13 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Fixed
+
+- The server SVG of a glyph avatar with a rotation or a size below 100% now fills its corners: no
+  mask cuts the tint and the shoulders to the frame, and only the clip of the avatar cuts them. An
+  avatar with no rotation and a size of 100% or more keeps its look. A saved avatar keeps its old
+  SVG until the next save.
+
 ## [0.7.3] - 2026-11-27
 
 ### Added

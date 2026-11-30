@@ -13,6 +13,9 @@
 #   --binary <file>             use this binary and download nothing
 #   --force                     replace the file of a machine that joined before, with a new key
 #
+# On Linux with the service, the script adds the user scylla-agent to the group docker when this
+# group exists. The group docker gives root rights on the machine. --container-runtime none skips it.
+#
 # SCYLLA_AGENT_DOWNLOADS_URL replaces the folder of the downloads.
 set -eu
 
