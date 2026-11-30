@@ -7,8 +7,17 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Changed
+
+- The header of `install.sh` and the README now say that the Linux agent install adds its service
+  user `scylla-agent` to the group `docker`, which gives it root rights. With the runtime `none`, the
+  script does not add the user.
+
 ### Fixed
 
+- The server SVG of a glyph avatar with a straight-line shape (`variant05`, `variant06`) and a
+  gradient now shows its glyph: the stroke uses a copy of the gradient in drawing units, the same
+  as the web app.
 - The server SVG of a glyph avatar with a rotation or a size below 100% now fills its corners: no
   mask cuts the tint and the shoulders to the frame, and only the clip of the avatar cuts them. An
   avatar with no rotation and a size of 100% or more keeps its look. A saved avatar keeps its old
