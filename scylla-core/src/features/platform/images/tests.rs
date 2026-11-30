@@ -5,7 +5,7 @@ use std::io::Cursor;
 use image::{ImageFormat, Rgba, RgbaImage};
 use scylla_domain::platform::images::{GlyphAvatar, Image};
 use scylla_domain::DomainError;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::glyph;
 use super::raster::square_png;
@@ -133,6 +133,31 @@ fn glyph_draw_gives_the_svg_of_the_web_app() {
         // then
         assert_eq!(svg, fixture["svg"].as_str().unwrap(), "{name}");
     }
+}
+
+/// Only a straight line with a glyph gradient gets a gradient in the units of the drawing: a line
+/// with a solid glyph and a shape with an area keep their paint.
+#[test]
+fn glyph_draw_gives_a_drawing_gradient_only_to_a_line_with_a_gradient() {
+    // given
+    let fixtures: Vec<Value> = serde_json::from_str(GLYPH_FIXTURES).unwrap();
+    let avatar = |shape: &str, fill: &str| -> GlyphAvatar {
+        let mut options = fixtures[0]["avatar"].clone();
+        options["shape"] = json!(shape);
+        options["glyph"] = json!({ "colors": ["#f97316", "#ec4899"], "fill": fill, "angle": 45 });
+        serde_json::from_value(options).unwrap()
+    };
+
+    // when
+    let line = glyph::draw(&avatar("variant06", "linear")).unwrap();
+    let solid = glyph::draw(&avatar("variant06", "solid")).unwrap();
+    let area = glyph::draw(&avatar("variant07", "linear")).unwrap();
+
+    // then
+    assert!(line.contains("-line\" gradientUnits=\"userSpaceOnUse\""));
+    assert!(line.contains("rotate(45, 27.16, 18.665)"));
+    assert!(!solid.contains("userSpaceOnUse"));
+    assert!(!area.contains("userSpaceOnUse"));
 }
 
 /// An SVG of a glyph avatar has no script, no outside link and no style element.
