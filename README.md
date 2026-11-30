@@ -135,6 +135,7 @@ An admin creates an App with `runner = true` (`AppService.CreateApp`) and gives 
 
 ```sh
 # Linux: systemd, user scylla-agent, /var/lib/scylla-agent. It asks for the sudo password.
+#   It adds scylla-agent to the group docker if this group exists (root rights). --container-runtime none skips it.
 # macOS: a LaunchAgent of your user, ~/.scylla-agent, no sudo. It runs while you are signed in.
 curl -fsSL https://scylla.example.com/install.sh | sh -s -- <join code> --url https://scylla.example.com --capacity 2
 ```
@@ -154,7 +155,7 @@ docker run -d --name scylla-agent --restart unless-stopped -e SCYLLA_URL=https:/
 |---|---|
 | `--url`, `-Url` | The address of the server for this machine. |
 | `--capacity`, `-Capacity` | The largest number of jobs at the same time. The default is 1. |
-| `--container-runtime`, `-ContainerRuntime` | `auto` (the default), `docker`, `podman`, or `none`. `auto` looks in the `PATH` at each start. |
+| `--container-runtime`, `-ContainerRuntime` | `auto` (the default), `docker`, `podman`, or `none`. `auto` looks in the `PATH` at each start. On Linux with the service, each value other than `none` also adds the user `scylla-agent` to the group `docker` when this group exists. The group `docker` gives root rights on the machine, so use `none` to skip it. |
 | `-CurrentUser` | Windows only. Installs the agent for your user with its task, also in PowerShell as administrator. |
 | `--no-service`, `-NoService` | No sudo, no service and no task. All files are in `~/.scylla-agent` (`%LOCALAPPDATA%\scylla-agent` on Windows), and the script prints the command that runs the agent. |
 | `--binary`, `-Binary` | Uses this binary and downloads nothing, for a build from source. It stops when the agent protocol of the binary (`scylla-agent --protocol`) is under the minimum of the server, and warns when it is under the current protocol. |
