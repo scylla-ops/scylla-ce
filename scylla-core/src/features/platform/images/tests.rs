@@ -38,6 +38,26 @@ fn read(png: &[u8]) -> RgbaImage {
     image.into_rgba8()
 }
 
+/// Reads the square tint of the SVG of a glyph avatar: its center and its half side, in the units
+/// of the frame.
+fn tint(svg: &str) -> ((f64, f64), f64) {
+    // Find the path of the tint.
+    let head = "opacity=\".2\" d=\"M";
+    let start = svg.find(head).unwrap() + head.len();
+    let path = &svg[start..start + svg[start..].find('"').unwrap()];
+
+    // Read its first corner and its side.
+    let mut parts = path.split(['h', 'v']);
+    let corner: Vec<f64> = parts
+        .next()
+        .unwrap()
+        .split(' ')
+        .map(|value| value.parse().unwrap())
+        .collect();
+    let half = parts.next().unwrap().parse::<f64>().unwrap() / 2.0;
+    ((corner[0] + half, corner[1] + half), half)
+}
+
 /// A PNG, a JPEG and a WebP each give a square PNG of `Image::SIDE` pixels.
 #[test]
 fn square_png_reads_png_jpeg_and_webp() {
@@ -158,6 +178,32 @@ fn glyph_draw_gives_a_drawing_gradient_only_to_a_line_with_a_gradient() {
     assert!(line.contains("rotate(45, 27.16, 18.665)"));
     assert!(!solid.contains("userSpaceOnUse"));
     assert!(!area.contains("userSpaceOnUse"));
+}
+
+/// The tint and the shoulders of a glyph avatar overflow its frame: no mask cuts them, and the
+/// tint fills the corners at each rotation, also at the smallest size.
+#[test]
+fn glyph_draw_lets_the_tint_and_the_shoulders_overflow_the_frame() {
+    for scale in [GlyphAvatar::MIN_SCALE, GlyphAvatar::DEFAULT_SCALE] {
+        // given
+        let fixtures: Vec<Value> = serde_json::from_str(GLYPH_FIXTURES).unwrap();
+        let mut options = fixtures[0]["avatar"].clone();
+        options["rotate"] = json!(45);
+        options["scale"] = json!(scale);
+        let avatar: GlyphAvatar = serde_json::from_value(options).unwrap();
+
+        // when
+        let svg = glyph::draw(&avatar).unwrap();
+
+        // then
+        let (center, half) = tint(&svg);
+        assert!(!svg.contains("mask"), "{scale}");
+        assert_eq!(center, (36.0, 36.0), "{scale}");
+        assert!(
+            half * f64::from(scale) / 100.0 >= 36f64.hypot(36.0),
+            "{scale}"
+        );
+    }
 }
 
 /// An SVG of a glyph avatar has no script, no outside link and no style element.
