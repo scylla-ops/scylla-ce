@@ -9,8 +9,21 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ### Added
 
+- The core instance setting `pending_jobs_limit` (30 by default on each instance, 0 for no cap) caps
+  the pool jobs (status pending, no agent) of each pipeline. Migrations `20261028000043`,
+  `20261028000044` and `20261028000045` add the setting, the column `jobs.cancel_reason` and the
+  skipped fires of a schedule. The protos add `Job.cancel_reason` (`QUEUE_FULL`),
+  `RecentJob.cancel_reason` and `pending_jobs_limit`.
 - The notification and the activity row `pipeline.queue_full` tell, at most once each hour for a
   pipeline, that its queue was full and that the server cancelled its oldest waiting jobs.
+
+### Changed
+
+- A new job past the cap cancels the oldest waiting job of its pipeline with the reason
+  `queue_full` in the same transaction, and its VCS report gets its final state. The housekeeping
+  task deletes a dropped job 24 hours later, once its VCS report is sent.
+- A fire of a cron trigger is recorded as skipped, with no job, while a job of the same trigger
+  still waits for an agent. Run now and the webhooks never skip.
 
 ## [0.7.4] - 2026-11-30
 
