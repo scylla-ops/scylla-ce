@@ -2,7 +2,8 @@
 //! of its workspace, and the record of the result on the trigger, in the history of its fires
 //! and, for a failure, in the activity feed. A file pipeline runs its file at the head of the
 //! default branch, and a Git trigger runs its pipeline on that head. A delivery of a webhook that
-//! its conditions skip makes no job: only its record.
+//! its conditions skip, and a time of a schedule while a job of the trigger waits for an agent,
+//! make no job: only their record.
 
 use scylla_domain::identity::actors::{Actor, ActorId};
 use scylla_domain::integrations::sources::SourceEvent;
@@ -21,7 +22,7 @@ use super::store::{runners, triggers};
 use crate::features::activity;
 use crate::features::identity::actors;
 use crate::features::integrations::{files, IntegrationContext};
-use crate::features::projects::jobs::runs;
+use crate::features::projects::jobs::{queue, runs};
 use crate::features::projects::pipelines::service as pipelines;
 use crate::Error;
 
@@ -76,6 +77,32 @@ pub(crate) async fn by_id(
     fire(vcs, &trigger, None, origin, call).await
 }
 
+/// The reason of a time of a schedule that a job of the trigger skips.
+pub(crate) const STILL_WAITS: &str = "A run of this trigger still waits for an agent";
+
+/// Fires a trigger at a time of its schedule. While a job of the trigger waits for an agent, the
+/// time makes no job: the history records it as skipped. Returns the job, or `None` for a skip.
+pub(crate) async fn scheduled(
+    vcs: &IntegrationContext,
+    id: TriggerId,
+    call: Call,
+) -> Result<Option<Job>, FireError> {
+    // Read the trigger, and skip the time while a job of the trigger waits.
+    let mut tx = vcs.pool.begin().await.map_err(Error::from)?;
+    let trigger = triggers::find(&mut tx, id)
+        .await?
+        .ok_or(Error::NotFound("trigger"))?;
+    tx.commit().await.map_err(Error::from)?;
+    if queue::trigger_waits(&vcs.pool, id).await? {
+        skip(&vcs.pool, &trigger, STILL_WAITS, call).await?;
+        return Ok(None);
+    }
+
+    // Fire it.
+    let job = fire(vcs, &trigger, None, JobOrigin::Cron, call).await?;
+    Ok(Some(job))
+}
+
 /// Fires a trigger for an origin with the body of a webhook, if one came, and records the result
 /// on the trigger and in the history of its fires.
 pub(crate) async fn fire(
@@ -119,9 +146,9 @@ pub(crate) async fn fire(
     result
 }
 
-/// Records a delivery of a webhook that the conditions of the trigger skip: no job, and the
-/// reason on the trigger and in the history of its fires. It is not a failure, so the activity
-/// feed does not get it.
+/// Records a fire that makes no job: a delivery of a webhook that the conditions of the trigger
+/// skip, or a time of a schedule while a job of the trigger waits. The reason goes on the trigger
+/// and in the history of its fires. It is not a failure, so the activity feed does not get it.
 pub(crate) async fn skip(
     pool: &PgPool,
     trigger: &Trigger,

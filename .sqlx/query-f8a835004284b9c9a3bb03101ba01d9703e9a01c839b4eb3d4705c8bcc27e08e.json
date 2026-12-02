@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE instance_settings\n         SET personal_tokens_enabled = coalesce($1, personal_tokens_enabled),\n             workspace_limit = coalesce($2, workspace_limit)\n         RETURNING personal_tokens_enabled, workspace_limit",
+  "query": "UPDATE instance_settings\n         SET personal_tokens_enabled = coalesce($1, personal_tokens_enabled),\n             workspace_limit = coalesce($2, workspace_limit),\n             pending_jobs_limit = coalesce($3, pending_jobs_limit)\n         RETURNING personal_tokens_enabled, workspace_limit, pending_jobs_limit",
   "describe": {
     "columns": [
       {
@@ -24,18 +24,31 @@
             "name": "workspace_limit"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "pending_jobs_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "pending_jobs_limit"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Bool",
+        "Int4",
         "Int4"
       ]
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "e0c5a98a3aa24542f37c25cae96565dde666a6de716627b9f38586a1236e69a3"
+  "hash": "f8a835004284b9c9a3bb03101ba01d9703e9a01c839b4eb3d4705c8bcc27e08e"
 }

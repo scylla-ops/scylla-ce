@@ -1,6 +1,7 @@
 //! Unit tests of the state machine of a job.
 
 mod approval;
+mod cancel;
 mod checkout;
 mod ports;
 
@@ -55,6 +56,7 @@ fn job() -> Job {
         file_errors: Vec::new(),
         checkout: None,
         agent_labels: crate::identity::agents::AgentLabels::default(),
+        cancel_reason: None,
     }
 }
 

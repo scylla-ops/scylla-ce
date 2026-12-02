@@ -127,6 +127,10 @@ impl ToProto<pb::Job> for Job {
             unfit_agents: Vec::new(),
             origin: filter::origin(self.origin).into(),
             agent_labels: self.agent_labels.texts(),
+            cancel_reason: self
+                .cancel_reason
+                .map(|reason| reason.code().to_owned())
+                .unwrap_or_default(),
         }
     }
 }

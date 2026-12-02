@@ -7,6 +7,11 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Added
+
+- The notification and the activity row `pipeline.queue_full` tell, at most once each hour for a
+  pipeline, that its queue was full and that the server cancelled its oldest waiting jobs.
+
 ## [0.7.4] - 2026-11-30
 
 ### Changed

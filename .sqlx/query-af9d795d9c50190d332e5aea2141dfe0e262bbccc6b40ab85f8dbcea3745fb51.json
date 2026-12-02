@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET finished_at = now() - interval '23 hours' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af9d795d9c50190d332e5aea2141dfe0e262bbccc6b40ab85f8dbcea3745fb51"
+}

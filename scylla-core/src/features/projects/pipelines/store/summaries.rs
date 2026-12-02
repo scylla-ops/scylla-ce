@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use scylla_domain::integrations::links::PipelineSource;
-use scylla_domain::projects::jobs::{JobId, JobStatus};
+use scylla_domain::projects::jobs::{CancelReason, JobId, JobStatus};
 use scylla_domain::projects::pipelines::{
     ListSummaries, NextFire, PipelineId, PipelineSummary, RecentJob, TriggerType,
 };
@@ -156,10 +156,10 @@ pub(crate) async fn recent_jobs(
     let rows = sqlx::query!(
         r#"SELECT p.id AS "pipeline_id!", j.id AS "id!", j.status AS "status!",
                   s.branch AS "branch?", j.created_at AS "created_at!", j.started_at,
-                  j.finished_at
+                  j.finished_at, j.cancel_reason
            FROM unnest($1::uuid[]) AS p (id)
            CROSS JOIN LATERAL (
-               SELECT id, status, created_at, started_at, finished_at FROM jobs
+               SELECT id, status, created_at, started_at, finished_at, cancel_reason FROM jobs
                WHERE pipeline_id = p.id ORDER BY id DESC LIMIT $2
            ) j
            LEFT JOIN job_sources s ON s.job_id = j.id
@@ -180,6 +180,7 @@ pub(crate) async fn recent_jobs(
             created_at: row.created_at,
             started_at: row.started_at,
             finished_at: row.finished_at,
+            cancel_reason: row.cancel_reason.as_deref().map(reason).transpose()?,
         };
         recent
             .entry(PipelineId::from_db(row.pipeline_id))
@@ -187,6 +188,12 @@ pub(crate) async fn recent_jobs(
             .push(job);
     }
     Ok(recent)
+}
+
+/// Reads why the server cancelled a job, as the database keeps it.
+fn reason(name: &str) -> Result<CancelReason, Error> {
+    CancelReason::parse(name)
+        .ok_or_else(|| Error::Internal(format!("unknown cancel reason {name}")))
 }
 
 /// Reads the state of a job, as the database keeps it.

@@ -34,6 +34,8 @@ pub struct InstanceSettings {
     pub personal_tokens_enabled: bool,
     /// The number of workspaces that one user can create.
     pub workspace_limit: u32,
+    /// The number of jobs of one pipeline that wait for an agent, or 0 for no limit.
+    pub pending_jobs_limit: u32,
 }
 
 /// A change of the settings of the instance. A field that is `None` does not change.
@@ -43,6 +45,8 @@ pub struct InstanceSettingsChange {
     pub personal_tokens_enabled: Option<bool>,
     /// The number of workspaces that one user can create.
     pub workspace_limit: Option<u32>,
+    /// The number of jobs of one pipeline that wait for an agent, or 0 for no limit.
+    pub pending_jobs_limit: Option<u32>,
 }
 
 crate::authz! {

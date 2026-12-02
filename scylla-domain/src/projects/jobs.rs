@@ -1,6 +1,7 @@
 //! The jobs: one run of a pipeline on an agent, with a snapshot of its nodes and the state of
 //! each node.
 
+mod cancel;
 mod figures;
 mod git;
 mod list;
@@ -12,6 +13,7 @@ mod stats;
 #[cfg(test)]
 mod tests;
 
+pub use cancel::{CancelReason, QUEUE_FULL_ERROR};
 pub use figures::{
     buckets, top, Bucket, Figures, FiguresPeriod, FiguresQuery, Group, GroupBy, GroupKey,
     GroupOrder, JobFigures, DEFAULT_GROUPS, MAX_BUCKETS, MAX_FIGURES_DAYS, MAX_GROUPS,
@@ -58,7 +60,7 @@ pub enum JobStatus {
     Completed,
     /// A node failed, or the dispatch failed.
     Failed,
-    /// A person cancelled the job.
+    /// A person cancelled the job, or the server dropped it from a full queue.
     Cancelled,
     /// The agent of the running job went away.
     Orphaned,
@@ -198,6 +200,8 @@ pub struct Job {
     pub checkout: Option<CheckoutRun>,
     /// The labels that the agent of the job must have, from its pipeline at the creation.
     pub agent_labels: AgentLabels,
+    /// Why the server cancelled the job, or `None` for another job.
+    pub cancel_reason: Option<CancelReason>,
 }
 
 /// The input of a job creation: a run or a rerun.

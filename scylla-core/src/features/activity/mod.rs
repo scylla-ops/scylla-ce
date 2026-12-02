@@ -14,6 +14,7 @@ mod tests;
 
 pub(crate) use plugin::Activities;
 pub(crate) use record::{
-    agent, connection, fire_failed, job_ended, joined, record, role, secret, time_missed, trigger,
+    agent, connection, fire_failed, job_ended, joined, queue_full, record, role, secret,
+    time_missed, trigger,
 };
 pub(crate) use service::purge;

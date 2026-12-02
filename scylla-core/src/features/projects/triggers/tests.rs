@@ -225,3 +225,55 @@ async fn tick_skips_the_triggers_of_an_archived_pipeline(pool: PgPool) {
     .unwrap();
     assert!(next);
 }
+
+/// A time of a trigger whose job still waits for an agent makes no job: the history records it as
+/// skipped with the reason, and the trigger keeps it as its last result.
+#[sqlx::test(migrator = "crate::infra::db::MIGRATOR")]
+async fn tick_skips_a_time_while_a_job_of_the_trigger_waits(pool: PgPool) {
+    // given
+    let (_, _, _, pipeline) = crate::features::projects::jobs::tests::place(&pool).await;
+    sqlx::query!(
+        "WITH trigger AS (
+             INSERT INTO triggers (id, pipeline_id, project_id, workspace_id, created_by, name,
+                                   kind, schedule, inputs, next_fire_at)
+             SELECT gen_random_uuid(), p.id, p.project_id, p.workspace_id, p.created_by, 'due',
+                    'cron', '* * * * *', '[]', now() - interval '1 minute'
+             FROM pipelines p WHERE p.id = $1
+             RETURNING *)
+         INSERT INTO jobs (id, pipeline_id, project_id, workspace_id, created_by, trigger_id,
+                           origin, status, nodes, runs, need_container, need_conditions)
+         SELECT gen_random_uuid(), pipeline_id, project_id, workspace_id, created_by, id, 'cron',
+                'pending', '[]', '[]', false, false
+         FROM trigger",
+        pipeline.to_db(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // when
+    schedule::tick(&context(pool.clone())).await.unwrap();
+
+    // then
+    let jobs = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM jobs WHERE pipeline_id = $1"#,
+        pipeline.to_db()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(jobs, 1);
+    let fire = sqlx::query!(
+        r#"SELECT f.status, f.error, f.job_id IS NULL AS "no_job!", t.last_status
+           FROM trigger_fires f JOIN triggers t ON t.id = f.trigger_id
+           WHERE f.pipeline_id = $1 AND f.source = 'schedule' AND f.status <> 'missed'"#,
+        pipeline.to_db()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(fire.status, "skipped");
+    assert_eq!(fire.error.as_deref(), Some(super::fire::STILL_WAITS));
+    assert!(fire.no_job);
+    assert_eq!(fire.last_status.as_deref(), Some("skipped"));
+}

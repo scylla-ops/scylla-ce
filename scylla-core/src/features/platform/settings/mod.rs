@@ -5,4 +5,4 @@ mod service;
 mod store;
 
 pub(crate) use grpc::server;
-pub(crate) use service::{personal_tokens_enabled, workspace_limit};
+pub(crate) use service::{pending_jobs_limit, personal_tokens_enabled, workspace_limit};

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH trigger AS (\n             INSERT INTO triggers (id, pipeline_id, project_id, workspace_id, created_by, name,\n                                   kind, schedule, inputs, next_fire_at)\n             SELECT gen_random_uuid(), p.id, p.project_id, p.workspace_id, p.created_by, 'due',\n                    'cron', '* * * * *', '[]', now() - interval '1 minute'\n             FROM pipelines p WHERE p.id = $1\n             RETURNING *)\n         INSERT INTO jobs (id, pipeline_id, project_id, workspace_id, created_by, trigger_id,\n                           origin, status, nodes, runs, need_container, need_conditions)\n         SELECT gen_random_uuid(), pipeline_id, project_id, workspace_id, created_by, id, 'cron',\n                'pending', '[]', '[]', false, false\n         FROM trigger",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "04cac14c46d869f77d516fa374bd1dd7c3effb9f96036aeb7645708ea0612aad"
+}

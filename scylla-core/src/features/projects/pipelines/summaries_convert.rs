@@ -96,6 +96,10 @@ impl ToProto<pb::RecentJob> for RecentJob {
             created_at: Some(parse::timestamp(self.created_at)),
             started_at: self.started_at.map(parse::timestamp),
             finished_at: self.finished_at.map(parse::timestamp),
+            cancel_reason: self
+                .cancel_reason
+                .map(|reason| reason.code().to_owned())
+                .unwrap_or_default(),
         }
     }
 }

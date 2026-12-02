@@ -13,14 +13,15 @@ use scylla_domain::Page;
 use scylla_extension::{CreateContext, DeleteContext, Hooks, Rejection};
 use sqlx::PgPool;
 
-use super::changed;
 use super::runs::now;
 use super::store::{approvals, jobs, lists, logs};
+use super::{changed, queue};
 use crate::features::identity::agents::Registry;
 use crate::features::projects::pipelines::service as pipelines;
 use crate::Error;
 
-/// Creates a job with its source if each `BeforeCreate` hook accepts it, then wakes the agents.
+/// Creates a job with its source if each `BeforeCreate` hook accepts it, then wakes the agents. A
+/// new job that waits for an agent drops the oldest jobs of its pipeline past the limit.
 pub(crate) async fn create(
     pool: &PgPool,
     hooks: &Hooks,
@@ -34,9 +35,14 @@ pub(crate) async fn create(
         .await?;
     let job = jobs::insert(&mut tx, &new).await?;
     changed::job_changed(&mut tx, &job).await?;
+    let dropped = match job.waits_in_pool() {
+        true => queue::trim(&mut tx, job.pipeline_id).await?,
+        false => queue::Dropped::default(),
+    };
     tx.commit().await?;
     registry.wake_all();
     tracing::info!(event = "job.created", job = %job.id, pipeline = %job.pipeline_id);
+    dropped.log();
     Ok(job)
 }
 

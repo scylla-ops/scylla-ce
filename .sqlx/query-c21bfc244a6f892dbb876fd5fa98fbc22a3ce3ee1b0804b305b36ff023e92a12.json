@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id AS \"pipeline_id!\", j.id AS \"id!\", j.status AS \"status!\",\n                  s.branch AS \"branch?\", j.created_at AS \"created_at!\", j.started_at,\n                  j.finished_at\n           FROM unnest($1::uuid[]) AS p (id)\n           CROSS JOIN LATERAL (\n               SELECT id, status, created_at, started_at, finished_at FROM jobs\n               WHERE pipeline_id = p.id ORDER BY id DESC LIMIT $2\n           ) j\n           LEFT JOIN job_sources s ON s.job_id = j.id\n           ORDER BY p.id, j.id DESC",
+  "query": "SELECT p.id AS \"pipeline_id!\", j.id AS \"id!\", j.status AS \"status!\",\n                  s.branch AS \"branch?\", j.created_at AS \"created_at!\", j.started_at,\n                  j.finished_at, j.cancel_reason\n           FROM unnest($1::uuid[]) AS p (id)\n           CROSS JOIN LATERAL (\n               SELECT id, status, created_at, started_at, finished_at, cancel_reason FROM jobs\n               WHERE pipeline_id = p.id ORDER BY id DESC LIMIT $2\n           ) j\n           LEFT JOIN job_sources s ON s.job_id = j.id\n           ORDER BY p.id, j.id DESC",
   "describe": {
     "columns": [
       {
@@ -74,6 +74,17 @@
             "name": "finished_at"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "cancel_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "cancel_reason"
+          }
+        }
       }
     ],
     "parameters": {
@@ -89,8 +100,9 @@
       true,
       false,
       true,
+      true,
       true
     ]
   },
-  "hash": "5d4a0c580b79fc1fb50b3599e1e06bfcbec1d8fc9ebffebb4609a0834c1d894b"
+  "hash": "c21bfc244a6f892dbb876fd5fa98fbc22a3ce3ee1b0804b305b36ff023e92a12"
 }
