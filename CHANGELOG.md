@@ -7,6 +7,8 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-02
+
 ### Added
 
 - The core instance setting `pending_jobs_limit` (30 by default on each instance, 0 for no cap) caps
@@ -400,7 +402,8 @@ place: read the **Breaking** entries of Changed before you move from 0.6.
   each released migration, and a test fails when a released migration changes or goes, or when a
   migration has a CR. The SpiceDB schema also only grows.
 
-[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.4...HEAD
+[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.5...HEAD
+[0.7.5]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.1...v0.7.2
