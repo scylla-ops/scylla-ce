@@ -7,6 +7,13 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-02
+
+The agent no longer loses its stream every 30 minutes behind a reverse proxy that limits the read
+time of a request (for example Traefik in Pangolin): it learns the age of the cut and renews its
+stream before it. The web app of this release is `scylla-web` 0.7.6 (a Release notes page in Help
+and a shorter What's new dialog). The upgrade from 0.7.5 keeps the data: no new migration.
+
 ### Fixed
 
 - The agent learns the age at which a proxy cuts its stream (for example the read timeout of 30
@@ -409,7 +416,8 @@ place: read the **Breaking** entries of Changed before you move from 0.6.
   each released migration, and a test fails when a released migration changes or goes, or when a
   migration has a CR. The SpiceDB schema also only grows.
 
-[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.5...HEAD
+[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.6...HEAD
+[0.7.6]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.2...v0.7.3
