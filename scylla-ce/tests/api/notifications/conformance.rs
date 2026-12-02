@@ -7,7 +7,7 @@ use scylla_domain::tenancy::workspaces::Workspace;
 use scylla_extension::Access;
 
 /// The kinds of the core.
-const KINDS: [&str; 19] = [
+const KINDS: [&str; 20] = [
     "admin.granted",
     "admin.revoked",
     "instance_role.changed",
@@ -16,6 +16,7 @@ const KINDS: [&str; 19] = [
     "invitation.received",
     "owner.added",
     "owner.removed",
+    "pipeline.queue_full",
     "role.granted",
     "role.revoked",
     "security.account_locked",
@@ -58,7 +59,7 @@ fn each_kind_has_a_category_and_a_valid_access_rule() {
     // then
     for kind in kinds.all() {
         assert!(
-            ["access", "security", "integrations"].contains(&kind.category),
+            ["access", "security", "integrations", "jobs"].contains(&kind.category),
             "{}",
             kind.key
         );
@@ -71,8 +72,8 @@ fn each_kind_has_a_category_and_a_valid_access_rule() {
     }
 }
 
-/// Each kind is mandatory, except the answers to an invitation and the notices of the Git
-/// connections.
+/// Each kind is mandatory, except the answers to an invitation, the notices of the Git
+/// connections and the full queue of a pipeline.
 #[test]
 fn each_mandatory_kind_is_in_security_or_access() {
     // given
@@ -87,7 +88,8 @@ fn each_mandatory_kind_is_in_security_or_access() {
         .collect();
 
     // then
-    assert_eq!(optional.len(), 4);
+    assert_eq!(optional.len(), 5);
+    assert!(optional.contains(&"pipeline.queue_full"));
     assert!(optional.contains(&"invitation.accepted"));
     assert!(optional.contains(&"invitation.declined"));
     assert!(optional.contains(&"vcs.connection_broken"));

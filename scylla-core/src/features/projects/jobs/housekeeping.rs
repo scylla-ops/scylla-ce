@@ -1,5 +1,6 @@
-//! The background task of the jobs: the jobs of the agents that went away, the old logs, the old
-//! samples of the machines of the agents, and the old rows of the activity feed.
+//! The background task of the jobs: the jobs of the agents that went away, the full queues of the
+//! pipelines, the dropped jobs, the old logs, the old samples of the machines of the agents, and
+//! the old rows of the activity feed.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,8 +9,8 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use tokio::task::JoinHandle;
 
-use super::runs;
 use super::store::{holds, logs};
+use super::{queue, runs};
 use crate::features::activity;
 use crate::features::identity::agents::{self, Registry};
 use crate::Error;
@@ -20,9 +21,10 @@ const TICK: Duration = Duration::from_secs(30);
 /// The time after which an agent with no stream loses its jobs.
 pub(crate) const GRACE: Duration = Duration::from_secs(60);
 
-/// Starts the task: each 30 seconds, it releases the jobs of the agents that went away, deletes
-/// the logs older than `retention`, the samples of the agents of more than 7 days and the rows
-/// of the activity feed of more than 30 days.
+/// Starts the task: each 30 seconds, it releases the jobs of the agents that went away, trims the
+/// pipelines over the limit of the jobs that wait, deletes the jobs that dropped more than 24
+/// hours ago, the logs older than `retention`, the samples of the agents of more than 7 days and
+/// the rows of the activity feed of more than 30 days.
 pub(crate) fn spawn(pool: PgPool, registry: Arc<Registry>, retention: Duration) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + TICK, TICK);
@@ -30,6 +32,12 @@ pub(crate) fn spawn(pool: PgPool, registry: Arc<Registry>, retention: Duration) 
             ticks.tick().await;
             if let Err(error) = reap(&pool, &registry, GRACE).await {
                 tracing::warn!(%error, "the jobs of the lost agents stay");
+            }
+            if let Err(error) = queue::sweep(&pool).await {
+                tracing::warn!(%error, "the full queues of the pipelines stay");
+            }
+            if let Err(error) = queue::purge(&pool).await {
+                tracing::warn!(%error, "the dropped jobs stay");
             }
             if let Err(error) = purge(&pool, retention).await {
                 tracing::warn!(%error, "the old logs stay");

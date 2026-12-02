@@ -19,6 +19,9 @@ use crate::Error;
 /// The kind of the object of a row about a trigger.
 const TRIGGER: &str = "trigger";
 
+/// The kind of the object of a row about a pipeline.
+const PIPELINE: &str = "pipeline";
+
 /// The kind of the object of a row about a secret.
 const SECRET: &str = "secret";
 
@@ -39,9 +42,10 @@ pub(crate) async fn record(tx: &mut Tx<'_>, new: NewActivity) -> Result<(), Erro
 }
 
 /// Records the end of a job, with the name of its pipeline. A job that did not end records
-/// nothing.
+/// nothing, and a job that the server dropped from a full queue records nothing: `queue_full`
+/// records one row for them.
 pub(crate) async fn job_ended(tx: &mut Tx<'_>, job: &Job) -> Result<(), Error> {
-    if !job.status.is_final() {
+    if !job.status.is_final() || job.cancel_reason.is_some() {
         return Ok(());
     }
     let pipeline = store::pipeline_name(tx, job.pipeline_id).await?;
@@ -51,6 +55,21 @@ pub(crate) async fn job_ended(tx: &mut Tx<'_>, job: &Job) -> Result<(), Error> {
         .param("status", job.status.as_str())
         .param("pipeline", pipeline.unwrap_or_default())
         .param("origin", job.origin.as_str());
+    record(tx, row).await
+}
+
+/// Records the full queue of the pipeline of a dropped job, with the name of the pipeline and the
+/// limit of the jobs that wait.
+pub(crate) async fn queue_full(
+    tx: &mut Tx<'_>,
+    job: &Job,
+    pipeline: &str,
+    limit: u32,
+) -> Result<(), Error> {
+    let row = NewActivity::new(Kind::PipelineQueueFull, Place::Project(job.project_id))
+        .subject(PIPELINE, job.pipeline_id)
+        .param("pipeline", pipeline)
+        .param("limit", limit.to_string());
     record(tx, row).await
 }
 

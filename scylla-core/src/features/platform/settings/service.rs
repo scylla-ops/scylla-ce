@@ -31,7 +31,8 @@ pub(super) async fn update(
     tracing::info!(
         event = "instance.settings_changed",
         personal_tokens = settings.personal_tokens_enabled,
-        workspace_limit = settings.workspace_limit
+        workspace_limit = settings.workspace_limit,
+        pending_jobs_limit = settings.pending_jobs_limit
     );
     Ok((settings, active))
 }
@@ -39,6 +40,12 @@ pub(super) async fn update(
 /// Returns the number of workspaces that one user can create, in the transaction of the caller.
 pub(crate) async fn workspace_limit(tx: &mut Tx<'_>) -> Result<u32, sqlx::Error> {
     Ok(store::get(tx).await?.workspace_limit)
+}
+
+/// Returns the number of jobs of one pipeline that wait for an agent, or 0 for no limit, in the
+/// transaction of the caller.
+pub(crate) async fn pending_jobs_limit(tx: &mut Tx<'_>) -> Result<u32, sqlx::Error> {
+    Ok(store::get(tx).await?.pending_jobs_limit)
 }
 
 /// Returns `true` when the users can create and use personal tokens, in the transaction of the

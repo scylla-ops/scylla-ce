@@ -6,7 +6,6 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use croner::Cron;
-use scylla_domain::projects::jobs::JobOrigin;
 use scylla_domain::projects::pipelines::PipelineId;
 use scylla_domain::projects::triggers::{FireSource, TriggerId, FIRE_RETENTION_DAYS};
 use scylla_domain::tenancy::workspaces::WorkspaceId;
@@ -187,7 +186,8 @@ pub(crate) fn spawn(vcs: IntegrationContext) -> JoinHandle<()> {
 /// A missed time does not fire later: the history records it as missed, and the activity feed
 /// records one row for the missed times of a trigger. A trigger of an archived pipeline, or of a
 /// file pipeline whose file left the default branch, gets its next time and does not fire. A file
-/// pipeline runs its file at the head of the default branch.
+/// pipeline runs its file at the head of the default branch. A time of a trigger whose job still
+/// waits for an agent makes no job: the history records it as skipped.
 pub(crate) async fn tick(vcs: &IntegrationContext) -> Result<usize, Error> {
     // Take the due triggers, move each to its next time, and record the times that it missed.
     let now = OffsetDateTime::now_utc();
@@ -213,7 +213,7 @@ pub(crate) async fn tick(vcs: &IntegrationContext) -> Result<usize, Error> {
             source: FireSource::Schedule,
             due_at: trigger.due_at,
         };
-        if let Err(error) = fire::by_id(vcs, trigger.id, JobOrigin::Cron, call).await {
+        if let Err(error) = fire::scheduled(vcs, trigger.id, call).await {
             tracing::warn!(%error, trigger = %trigger.id, "a cron trigger did not fire");
         }
     }

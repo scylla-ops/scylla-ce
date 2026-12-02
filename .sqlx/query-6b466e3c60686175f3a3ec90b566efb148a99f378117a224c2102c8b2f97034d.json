@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM jobs\n                          WHERE trigger_id = $1 AND status = 'pending' AND agent_id IS NULL)\n           AS \"waits!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "waits!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6b466e3c60686175f3a3ec90b566efb148a99f378117a224c2102c8b2f97034d"
+}

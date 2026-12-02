@@ -85,7 +85,7 @@ impl TestApp {
     ) -> Result<InstanceSettings, Status> {
         let request = UpdateInstanceSettingsRequest {
             personal_tokens_enabled: Some(enabled),
-            workspace_limit: None,
+            ..UpdateInstanceSettingsRequest::default()
         };
         let request = self.authed(actor, request).await;
         let mut client = SettingsServiceClient::new(self.channel.clone());
@@ -100,8 +100,25 @@ impl TestApp {
         limit: u32,
     ) -> Result<InstanceSettings, Status> {
         let request = UpdateInstanceSettingsRequest {
-            personal_tokens_enabled: None,
             workspace_limit: Some(limit),
+            ..UpdateInstanceSettingsRequest::default()
+        };
+        let request = self.authed(actor, request).await;
+        let mut client = SettingsServiceClient::new(self.channel.clone());
+        let response = client.update_instance_settings(request).await?.into_inner();
+        Ok(response.settings.expect("settings"))
+    }
+
+    /// Calls `UpdateInstanceSettings` as `actor` with the limit of the jobs that wait in one
+    /// pipeline.
+    pub async fn set_pending_jobs_limit(
+        &self,
+        actor: ActorId,
+        limit: u32,
+    ) -> Result<InstanceSettings, Status> {
+        let request = UpdateInstanceSettingsRequest {
+            pending_jobs_limit: Some(limit),
+            ..UpdateInstanceSettingsRequest::default()
         };
         let request = self.authed(actor, request).await;
         let mut client = SettingsServiceClient::new(self.channel.clone());

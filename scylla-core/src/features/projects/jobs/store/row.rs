@@ -6,7 +6,8 @@ use scylla_domain::identity::agents::AgentLabels;
 use scylla_domain::identity::apps::AppId;
 use scylla_domain::integrations::sources::{ApprovalState, JobSource};
 use scylla_domain::projects::jobs::{
-    CheckoutRun, Job, JobApproval, JobId, JobOrigin, JobStatus, NodeStatus, PipelineFileRef,
+    CancelReason, CheckoutRun, Job, JobApproval, JobId, JobOrigin, JobStatus, NodeStatus,
+    PipelineFileRef,
 };
 use scylla_domain::projects::pipeline_files::{CheckoutSettings, FileError};
 use scylla_domain::projects::pipelines::PipelineId;
@@ -74,6 +75,8 @@ pub(super) struct Row {
     pub(super) file_errors: Option<Value>,
     /// The labels that the agent of the job must have.
     pub(super) agent_labels: Vec<String>,
+    /// Why the server cancelled the job.
+    pub(super) cancel_reason: Option<String>,
 }
 
 /// The columns of the approval of a job: the state, then the actor and the time of an approval
@@ -136,6 +139,10 @@ impl Row {
             file_errors: self.file_errors.map(read).transpose()?.unwrap_or_default(),
             checkout: self.checkout.map(read_checkout).transpose()?,
             agent_labels: AgentLabels::of_checked(self.agent_labels),
+            cancel_reason: self
+                .cancel_reason
+                .map(|reason| CancelReason::parse(&reason).ok_or_else(|| bad("cancel reason")))
+                .transpose()?,
         })
     }
 

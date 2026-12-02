@@ -1,5 +1,7 @@
-//! Unit tests of the jobs of the agents that the API cannot show: the lost agents, which take 60
-//! seconds, and the check of the jobs after a new stream.
+//! Unit tests of the jobs that the API cannot show: the lost agents, which take 60 seconds, the
+//! check of the jobs after a new stream, and the background task of the queues.
+
+mod queue;
 
 use std::time::Duration;
 

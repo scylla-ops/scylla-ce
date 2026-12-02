@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT personal_tokens_enabled, workspace_limit FROM instance_settings",
+  "query": "SELECT personal_tokens_enabled, workspace_limit, pending_jobs_limit FROM instance_settings",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "workspace_limit"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "pending_jobs_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "pending_jobs_limit"
+          }
+        }
       }
     ],
     "parameters": {
@@ -31,8 +42,9 @@
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "869eca1495260dc17d54974689ea4947723a012cbc80f77b778f34f619a393a5"
+  "hash": "f10718037083d4bafd86ea2bf5d6c296215c5655f0a02302ff2be437dcfc8c2f"
 }

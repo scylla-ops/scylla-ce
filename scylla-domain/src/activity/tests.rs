@@ -55,6 +55,7 @@ fn the_kinds_of_a_subject_share_one_area() {
     // given
     let expected = [
         ("job", Area::Jobs),
+        ("pipeline", Area::Jobs),
         ("trigger", Area::Triggers),
         ("secret", Area::Secrets),
         ("member", Area::Members),

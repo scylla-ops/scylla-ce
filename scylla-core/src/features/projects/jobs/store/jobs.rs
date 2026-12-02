@@ -3,8 +3,8 @@
 use scylla_domain::identity::agents::AgentLabels;
 use scylla_domain::identity::apps::AppId;
 use scylla_domain::projects::jobs::{
-    needs_conditions, needs_container, CheckoutRun, Job, JobId, JobStatus, NewJob, NodeRun,
-    INVALID_FILE,
+    needs_conditions, needs_container, CancelReason, CheckoutRun, Job, JobId, JobStatus, NewJob,
+    NodeRun, INVALID_FILE,
 };
 use scylla_domain::projects::triggers::TriggerId;
 use scylla_domain::projects::ProjectId;
@@ -89,7 +89,7 @@ pub(crate) async fn find(tx: &mut Tx<'_>, id: JobId, lock: bool) -> Result<Optio
         "SELECT id, pipeline_id, project_id, workspace_id, created_by, rerun_of, trigger_id, origin,
                 status, nodes, runs, agent_id, error, version, created_at, started_at, finished_at,
                 approval, approved_by, approved_at, rejected_by, rejected_at, checkout,
-                pipeline_file, file_errors, agent_labels
+                pipeline_file, file_errors, agent_labels, cancel_reason
          FROM jobs WHERE id = $1",
         id.to_db(),
     )
@@ -129,7 +129,7 @@ pub(crate) async fn save(tx: &mut Tx<'_>, job: &mut Job) -> Result<(), Error> {
         "UPDATE jobs SET status = $2, runs = $3, agent_id = $4, error = $5, started_at = $6,
                          finished_at = $7, approval = $8, approved_by = $9, approved_at = $10,
                          rejected_by = $11, rejected_at = $12, checkout = $13,
-                         version = version + 1
+                         cancel_reason = $14, version = version + 1
          WHERE id = $1 RETURNING version",
         job.id.to_db(),
         job.status.as_str(),
@@ -144,6 +144,7 @@ pub(crate) async fn save(tx: &mut Tx<'_>, job: &mut Job) -> Result<(), Error> {
         rejected_by,
         rejected_at,
         row::checkout(job.checkout.as_ref()),
+        job.cancel_reason.map(CancelReason::as_str),
     )
     .fetch_one(&mut **tx)
     .await?;

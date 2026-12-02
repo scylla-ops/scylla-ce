@@ -81,6 +81,8 @@ named! {
     pub enum Kind {
         /// A job ended.
         JobEnded = "job.ended",
+        /// The server dropped the oldest jobs of a pipeline that waited for an agent.
+        PipelineQueueFull = "pipeline.queue_full",
         /// A person made a trigger.
         TriggerCreated = "trigger.created",
         /// A person changed a trigger.
@@ -126,7 +128,7 @@ impl Kind {
     /// Returns the area of the kind.
     pub fn area(self) -> Area {
         match self {
-            Self::JobEnded => Area::Jobs,
+            Self::JobEnded | Self::PipelineQueueFull => Area::Jobs,
             Self::TriggerCreated
             | Self::TriggerUpdated
             | Self::TriggerDeleted

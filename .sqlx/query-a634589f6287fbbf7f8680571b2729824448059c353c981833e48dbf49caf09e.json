@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET status = 'cancelled', cancel_reason = 'queue_full',\n                         finished_at = now() - interval '25 hours'\n         WHERE id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a634589f6287fbbf7f8680571b2729824448059c353c981833e48dbf49caf09e"
+}

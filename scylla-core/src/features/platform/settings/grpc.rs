@@ -47,15 +47,19 @@ impl SettingsService for SettingsGrpc {
         self.admin(&request, SettingsHolder::UPDATE_INSTANCE_SETTINGS)
             .await?;
         let request = request.into_inner();
-        if request
-            .workspace_limit
-            .is_some_and(|limit| i32::try_from(limit).is_err())
-        {
-            return Err(Error::invalid("workspace_limit", "is too large").into());
+        let limits = [
+            ("workspace_limit", request.workspace_limit),
+            ("pending_jobs_limit", request.pending_jobs_limit),
+        ];
+        for (field, limit) in limits {
+            if limit.is_some_and(|limit| i32::try_from(limit).is_err()) {
+                return Err(Error::invalid(field, "is too large").into());
+            }
         }
         let change = InstanceSettingsChange {
             personal_tokens_enabled: request.personal_tokens_enabled,
             workspace_limit: request.workspace_limit,
+            pending_jobs_limit: request.pending_jobs_limit,
         };
         let (settings, active) = service::update(&self.pool, change).await?;
         Ok(Response::new(pb::UpdateInstanceSettingsResponse {
@@ -85,5 +89,6 @@ fn message(settings: InstanceSettings, active: u32) -> pb::InstanceSettings {
         personal_tokens_enabled: settings.personal_tokens_enabled,
         active_personal_tokens: active,
         workspace_limit: settings.workspace_limit,
+        pending_jobs_limit: settings.pending_jobs_limit,
     }
 }

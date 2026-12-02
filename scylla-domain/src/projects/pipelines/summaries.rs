@@ -10,7 +10,7 @@ use time::{Duration, OffsetDateTime};
 
 use super::PipelineId;
 use crate::integrations::links::PipelineSource;
-use crate::projects::jobs::{JobId, JobStatus};
+use crate::projects::jobs::{CancelReason, JobId, JobStatus};
 use crate::projects::triggers::TriggerId;
 use crate::projects::ProjectId;
 use crate::tenancy::workspaces::WorkspaceId;
@@ -110,6 +110,8 @@ pub struct RecentJob {
     pub started_at: Option<OffsetDateTime>,
     /// The end.
     pub finished_at: Option<OffsetDateTime>,
+    /// Why the server cancelled the job. `None` for another job.
+    pub cancel_reason: Option<CancelReason>,
 }
 
 /// The next fire of a cron trigger of a pipeline.

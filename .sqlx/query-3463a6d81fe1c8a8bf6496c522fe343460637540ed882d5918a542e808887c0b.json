@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH connection AS (\n             INSERT INTO vcs_connections (id, workspace_id, provider, auth_kind, external_id,\n                                          account, account_kind, created_by)\n             VALUES (gen_random_uuid(), $2, 'github', 'app_installation', '1', 'octo',\n                     'organization', $3)\n             RETURNING id)\n         INSERT INTO vcs_reports (job_id, context, project_id, connection_id, mode, wanted_state,\n                                  sequence)\n         SELECT $1, 'scylla/build', $4, id, 'check_run', 'cancelled', 1 FROM connection",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3463a6d81fe1c8a8bf6496c522fe343460637540ed882d5918a542e808887c0b"
+}

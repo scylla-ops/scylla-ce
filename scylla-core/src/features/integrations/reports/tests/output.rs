@@ -72,6 +72,7 @@ fn failed_job() -> Job {
         file_errors: Vec::new(),
         checkout: Some(checkout),
         agent_labels: AgentLabels::default(),
+        cancel_reason: None,
     }
 }
 

@@ -6,6 +6,7 @@ use std::time::Duration;
 use scylla_domain::authz::Resource;
 use scylla_domain::identity::actors::ActorId;
 use scylla_domain::identity::admins::UserAdminHolder;
+use scylla_domain::projects::pipelines::PipelineHolder;
 use scylla_domain::projects::{Project, ProjectId};
 use scylla_domain::tenancy::invitations::{self, Invitation};
 use scylla_domain::tenancy::workspaces::{Workspace, WorkspaceId};
@@ -47,11 +48,15 @@ pub(crate) const IDENTITY_LINKED: &str = "security.identity_linked";
 pub(crate) const IDENTITY_UNLINKED: &str = "security.identity_unlinked";
 /// The key `token.created`.
 pub(crate) const TOKEN_CREATED: &str = "token.created";
+/// The key `pipeline.queue_full`.
+pub(crate) const PIPELINE_QUEUE_FULL: &str = "pipeline.queue_full";
 
 /// The category of the access to a workspace.
 const ACCESS: &str = "access";
 /// The category of the facts that a person must know.
 const SECURITY: &str = "security";
+/// The category of the facts about the jobs.
+const JOBS: &str = "jobs";
 /// The kind of the object of a fact about a person.
 pub(super) const PERSON: &str = "user";
 /// The parameter with the roles that a person got.
@@ -102,6 +107,9 @@ pub(super) fn all() -> Vec<NotificationKind> {
         new(INSTANCE_ROLE_CHANGED, SECURITY, person())
             .collapse(roles)
             .mandatory(),
+        new(PIPELINE_QUEUE_FULL, JOBS, Arc::new(PersonAndOwners))
+            .access(Access::Holds(PipelineHolder::LIST_WORKSPACE_JOBS.name()))
+            .collapse(Collapse::Count),
     ];
     for key in [
         PASSWORD_CHANGED,

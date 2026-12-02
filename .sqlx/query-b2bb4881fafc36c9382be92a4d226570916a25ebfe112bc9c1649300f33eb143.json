@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM jobs\n         WHERE id IN (SELECT j.id FROM jobs j\n                      WHERE j.cancel_reason = 'queue_full' AND j.finished_at < $1\n                        AND NOT EXISTS (SELECT 1 FROM vcs_reports r\n                                        WHERE r.job_id = j.id\n                                          AND r.state IN ('sending', 'retrying'))\n                      LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b2bb4881fafc36c9382be92a4d226570916a25ebfe112bc9c1649300f33eb143"
+}
