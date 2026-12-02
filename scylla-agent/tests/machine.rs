@@ -27,6 +27,7 @@ async fn the_agent_tells_its_machine(pool: PgPool) {
         capacity: 1,
         container_runtime: None,
         keep_workspace: false,
+        stream_life: None,
     };
     let before = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     let (stop, stopped) = oneshot::channel::<()>();

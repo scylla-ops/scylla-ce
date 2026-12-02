@@ -180,6 +180,7 @@ async fn run_job(checkout: DispatchCheckout, root: &Path) -> (Vec<EventKind>, Ve
         capacity: 1,
         container_runtime: None,
         keep_workspace: false,
+        stream_life: None,
     };
     let (outbox, mut inbox) = mpsc::channel(1000);
     let (_stop, stopped) = watch::channel(false);

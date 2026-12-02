@@ -1,20 +1,22 @@
 //! One session of the stream: a token, the hello, the messages in both directions, the samples
-//! of the machine at the interval of the welcome, and the renewal of the token before its expiry.
+//! of the machine at the interval of the welcome, the renewal of the token before its expiry, and
+//! the end of the stream before the age at which a proxy cuts it.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use scylla_proto::agents::v1::agent_service_client::AgentServiceClient;
 use scylla_proto::agents::v1::open_stream_request::Message as Up;
 use scylla_proto::agents::v1::open_stream_response::Message as Down;
-use scylla_proto::agents::v1::{Hello, OpenStreamRequest, Renew};
+use scylla_proto::agents::v1::{Hello, OpenStreamRequest, OpenStreamResponse, Renew};
 use scylla_proto::common::v1::Id;
 use tokio::sync::{mpsc, watch};
-use tokio::time::{sleep_until, Instant};
+use tokio::time::{sleep_until, timeout, Instant};
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::metadata::MetadataValue;
-use tonic::{Code, Request};
+use tonic::{Code, Request, Streaming};
 
 use super::host::host;
+use super::life::Life;
 use super::machine::{tick, timer, Machine};
 use super::protocol;
 use crate::agent::{AgentError, Settings};
@@ -25,6 +27,19 @@ use crate::jobs::{Git, JobSet, Outbox};
 /// The time before the expiry of a token when the agent renews it.
 const RENEW_BEFORE: i64 = 60;
 
+/// The longest wait for the last messages of the server, after the agent closed its side of the
+/// stream.
+const LAST_MESSAGES: Duration = Duration::from_secs(10);
+
+/// How a session ended with no error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum End {
+    /// The server or the agent closed the stream.
+    Closed,
+    /// The agent closed the stream at the limit of its life, to open a new one at once.
+    Renewed,
+}
+
 /// What the sessions of the agent share.
 pub(crate) struct Shared {
     /// The file of the agent.
@@ -33,6 +48,8 @@ pub(crate) struct Shared {
     pub(crate) settings: Settings,
     /// The running jobs.
     pub(crate) jobs: JobSet,
+    /// The life of the streams.
+    pub(crate) life: Life,
     /// The sender of the messages of the jobs.
     pub(crate) outbox: Outbox,
     /// The messages of the jobs, that wait for a stream.
@@ -46,11 +63,12 @@ pub(crate) struct Shared {
 }
 
 /// Runs one session until the stream ends or the agent stops. A refusal for good gives an
-/// error `Refused`.
+/// error `Refused`. At the limit of the life of the stream, the agent closes its side, reads the
+/// last messages of the server, and the session ends as `Renewed`.
 pub(crate) async fn session(
     shared: &mut Shared,
     mut stop: watch::Receiver<bool>,
-) -> Result<(), AgentError> {
+) -> Result<End, AgentError> {
     // Get a token, find the git of the machine, and open the stream with the hello.
     let channel = connect(&shared.config.url).await?;
     let mut current = token(channel.clone(), &shared.config).await?;
@@ -79,6 +97,8 @@ pub(crate) async fn session(
         .map_err(|status| protocol::refusal(&status, &shared.config.url))?
         .into_inner();
     tracing::info!(app = %shared.config.app_id, "the stream is open");
+    let opened = Instant::now();
+    let limit = shared.life.limit().map(|limit| opened + limit);
 
     // Answer the server, send the messages of the jobs and the samples, and renew the token.
     let mut samples = None;
@@ -92,19 +112,28 @@ pub(crate) async fn session(
                     }
                     answer(shared, git, response.message);
                 }
-                Ok(None) => return Ok(()),
+                Ok(None) => return Ok(End::Closed),
                 Err(status) if matches!(status.code(), Code::Unauthenticated | Code::Aborted) => {
                     tracing::info!(reason = status.message(), "the server closed the stream");
-                    return Ok(());
+                    return Ok(End::Closed);
                 }
-                Err(status) => return Err(protocol::refusal(&status, &shared.config.url)),
+                Err(status) => {
+                    shared.life.cut(opened.elapsed());
+                    return Err(protocol::refusal(&status, &shared.config.url));
+                }
             },
             next = next(shared) => {
-                let Some(next) = next else { return Ok(()) };
+                let Some(next) = next else { return Ok(End::Closed) };
                 if let Err(error) = up.send(next).await {
                     shared.pending = Some(error.0);
-                    return Ok(());
+                    return Ok(End::Closed);
                 }
+            }
+            () = at(limit) => {
+                tracing::info!("the stream is at the limit of its life: the agent opens a new one");
+                drop(up);
+                last_messages(shared, git, &mut down).await;
+                return Ok(End::Renewed);
             }
             () = tick(&mut samples) => {
                 let sample = shared.machine.sample();
@@ -115,8 +144,34 @@ pub(crate) async fn session(
                 let renew = Renew { token: current.value.clone() };
                 let _ = up.send(message(Up::Renew(renew))).await;
             }
-            () = async { let _ = stop.wait_for(|stop| *stop).await; } => return Ok(()),
+            () = async { let _ = stop.wait_for(|stop| *stop).await; } => return Ok(End::Closed),
         }
+    }
+}
+
+/// Waits for an instant, or for ever with no instant.
+async fn at(instant: Option<Instant>) {
+    match instant {
+        Some(instant) => sleep_until(instant).await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Reads the messages of the server until it ends the stream, after the agent closed its side.
+/// The server reads each message of the agent before it ends the stream, so no message is lost
+/// in either direction.
+async fn last_messages(
+    shared: &Shared,
+    git: Option<Git>,
+    down: &mut Streaming<OpenStreamResponse>,
+) {
+    let read = async {
+        while let Ok(Some(response)) = down.message().await {
+            answer(shared, git, response.message);
+        }
+    };
+    if timeout(LAST_MESSAGES, read).await.is_err() {
+        tracing::warn!("the server did not end the stream that the agent closed");
     }
 }
 
