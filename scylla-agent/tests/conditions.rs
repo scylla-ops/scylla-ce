@@ -37,6 +37,7 @@ async fn run(pool: PgPool, pipelines: Vec<Vec<Node>>) -> Vec<Job> {
         capacity: 2,
         container_runtime: None,
         keep_workspace: false,
+        stream_life: None,
     };
     let (stop, stopped) = oneshot::channel::<()>();
     let task = tokio::spawn(scylla_agent::run(config, settings, async {

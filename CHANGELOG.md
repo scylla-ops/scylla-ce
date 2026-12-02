@@ -7,6 +7,13 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Fixed
+
+- The agent learns the age at which a proxy cuts its stream (for example the read timeout of 30
+  minutes of Traefik in Pangolin), and then closes each stream itself before this age and opens a
+  new one at once. The warning `the stream ended ... h2 protocol error` stops after two cuts, and no
+  message of a job is lost at the change of stream.
+
 ## [0.7.5] - 2026-12-02
 
 ### Added

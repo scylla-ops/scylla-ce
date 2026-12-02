@@ -10,7 +10,7 @@ use tokio::time::Instant;
 use super::{AgentError, Settings};
 use crate::config::AgentConfig;
 use crate::jobs::JobSet;
-use crate::stream::{session, Machine, Shared};
+use crate::stream::{session, End, Life, Machine, Shared};
 
 /// The first wait before a new connection.
 const FIRST_WAIT: Duration = Duration::from_secs(1);
@@ -35,6 +35,7 @@ pub async fn run(
     let (outbox, inbox) = mpsc::channel(INBOX);
     let mut shared = Shared {
         config,
+        life: Life::new(settings.stream_life),
         settings,
         jobs: JobSet::default(),
         outbox,
@@ -56,19 +57,24 @@ pub async fn run(
         let start = Instant::now();
         let ended = tokio::select! {
             ended = session(&mut shared, stopped.clone()) => ended,
-            () = &mut stop => Ok(()),
+            () = &mut stop => Ok(End::Closed),
         };
         if *stopped.borrow() {
             break Ok(());
         }
         match ended {
+            // The agent closed the stream to open a new one: it does not wait.
+            Ok(End::Renewed) => {
+                wait = FIRST_WAIT;
+                continue;
+            }
             Err(AgentError::Refused(reason)) => break Err(AgentError::Refused(reason)),
             Err(AgentError::Disabled(reason)) => {
                 tracing::warn!(%reason, "the app is disabled: the agent waits");
                 shared.jobs.cancel_all();
             }
             Err(error) => tracing::warn!(%error, "the stream ended"),
-            Ok(()) => {}
+            Ok(End::Closed) => {}
         }
         if start.elapsed() > STABLE {
             wait = FIRST_WAIT;

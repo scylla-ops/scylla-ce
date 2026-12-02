@@ -1,6 +1,7 @@
 //! The settings of a running agent.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 /// How the agent runs its jobs.
 #[derive(Clone, Debug)]
@@ -13,4 +14,7 @@ pub struct Settings {
     pub container_runtime: Option<String>,
     /// `true` keeps the work folder of a job after its end.
     pub keep_workspace: bool,
+    /// The age at which the agent closes a stream and opens a new one, or `None` to learn it from
+    /// the streams that a proxy cuts.
+    pub stream_life: Option<Duration>,
 }

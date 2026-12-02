@@ -172,6 +172,7 @@ async fn run(path: &Path, args: RunArgs, stop: impl Future<Output = ()>) -> Resu
         capacity: args.capacity.max(1),
         container_runtime: container_runtime(&args.container_runtime),
         keep_workspace: args.keep_workspace,
+        stream_life: None,
     };
     scylla_agent::run(config, settings, stop).await
 }
