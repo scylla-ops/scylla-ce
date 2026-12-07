@@ -7,8 +7,17 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-07
+
+The server now has a public Docker image, `ghcr.io/scylla-ops/scylla-ce`, for `linux/amd64` and
+`linux/arm64`, and `deploy/compose.yaml` runs it. The code is now under the FSL-1.1-ALv2 license.
+The web app of this release is `scylla-web` 0.7.7 (a taller node dropped on the canvas no longer
+covers the node below it). The upgrade from 0.7.6 keeps the data: no new migration.
+
 ### Added
 
+- The license of the code: the Functional Source License 1.1, ALv2 Future License (`LICENSE`).
+  Each version becomes Apache-2.0 two years after its release.
 - The image of the server, `ghcr.io/scylla-ops/scylla-ce`, with the web app, for `linux/amd64` and
   `linux/arm64`. The Scylla pipeline `server-image` pushes it at each tag (`<version>`,
   `<major>.<minor>` and `latest`), and the image of 0.7.6 is the first. `deploy/compose.yaml` runs it with Postgres,
@@ -428,7 +437,8 @@ place: read the **Breaking** entries of Changed before you move from 0.6.
   each released migration, and a test fails when a released migration changes or goes, or when a
   migration has a CR. The SpiceDB schema also only grows.
 
-[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.6...HEAD
+[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.7...HEAD
+[0.7.7]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.6...v0.7.7
 [0.7.6]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.3...v0.7.4
