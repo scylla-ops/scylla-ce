@@ -14,6 +14,11 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
   `<major>.<minor>` and `latest`), and the image of 0.7.6 is the first. `deploy/compose.yaml` runs it with Postgres,
   SpiceDB, the migrate job and a daily backup of the two databases.
 
+### Fixed
+
+- `scylla-ce --version` gives `scylla-ce <version>`, not `scylla-core <version>`, and the first
+  line of `scylla-ce --help` tells what the binary is.
+
 ## [0.7.6] - 2026-12-02
 
 The agent no longer loses its stream every 30 minutes behind a reverse proxy that limits the read
