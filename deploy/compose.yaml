@@ -1,0 +1,116 @@
+# A self-hosted Community edition with the image ghcr.io/scylla-ops/scylla-ce: Postgres with the
+# databases scylla and spicedb, SpiceDB, the migrate job, the server, and a daily backup of the two
+# databases. In this folder, copy .env.example to .env (mode 600), fill each secret, then:
+#   docker compose up -d
+# The server listens on 127.0.0.1:8080, in HTTP and h2c. For HTTPS, put a proxy in front of it, or
+# set SCYLLA_TLS_CERT and SCYLLA_TLS_KEY. A proxy must let POST /integrations/github/webhook and
+# /integrations/gitlab/*/webhook reach the server with no sign-in: GitHub and GitLab call them, and
+# the server checks their signature.
+
+name: scylla-ce
+
+# The logs of each container: Docker keeps LOG_MAX_FILES files of LOG_MAX_SIZE at most, then
+# removes the oldest file. The lines have the IP address of the clients and the actors.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "${LOG_MAX_SIZE:-10m}"
+    max-file: "${LOG_MAX_FILES:-5}"
+
+services:
+  db:
+    image: postgres:18-alpine
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: scylla
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: scylla
+    volumes:
+      - db:/var/lib/postgresql
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scylla -d scylla"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  spicedb-migrate:
+    image: authzed/spicedb:v1.57.0
+    logging: *logging
+    command: ["datastore", "migrate", "head"]
+    environment:
+      SPICEDB_DATASTORE_ENGINE: postgres
+      SPICEDB_DATASTORE_CONN_URI: postgres://scylla:${POSTGRES_PASSWORD}@db:5432/spicedb?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+
+  spicedb:
+    image: authzed/spicedb:v1.57.0
+    logging: *logging
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      SPICEDB_GRPC_PRESHARED_KEY: ${SCYLLA_SPICEDB_KEY:?set SCYLLA_SPICEDB_KEY in .env}
+      SPICEDB_DATASTORE_ENGINE: postgres
+      SPICEDB_DATASTORE_CONN_URI: postgres://scylla:${POSTGRES_PASSWORD}@db:5432/spicedb?sslmode=disable
+    depends_on:
+      spicedb-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: ${SCYLLA_IMAGE:-ghcr.io/scylla-ops/scylla-ce:0.7}
+    logging: *logging
+    command: ["migrate"]
+    env_file: .env
+    environment: &scylla
+      DATABASE_URL: postgres://scylla:${POSTGRES_PASSWORD}@db:5432/scylla
+      SCYLLA_SPICEDB_ENDPOINT: http://spicedb:50051
+    depends_on:
+      spicedb:
+        condition: service_healthy
+
+  scylla-ce:
+    image: ${SCYLLA_IMAGE:-ghcr.io/scylla-ops/scylla-ce:0.7}
+    logging: *logging
+    restart: unless-stopped
+    command: ["serve"]
+    env_file: .env
+    environment: *scylla
+    ports:
+      - "127.0.0.1:${SCYLLA_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8080"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  backup:
+    image: postgres:18-alpine
+    logging: *logging
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: scylla
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db:
+  backups:

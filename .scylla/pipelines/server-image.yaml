@@ -1,0 +1,27 @@
+# Builds the image of the server, ghcr.io/scylla-ops/scylla-ce, at each new tag v*, and pushes it
+# for linux/amd64 and linux/arm64. scripts/server-image.sh has the steps and the rules of the tags.
+#
+# The project "ce" of the workspace Scylla Ops on app.scylla-ops.com runs this file on the agent
+# with the label image-build: the CI agent of the PC of the user, in Docker Desktop, which builds
+# linux/arm64 with QEMU. The secrets GHCR_USER and GHCR_TOKEN of the project are a GitHub account
+# and its token with the scope write:packages. A job of a fork gets no secret value.
+#
+# To build the image of an older tag: a trigger of this pipeline with the input RELEASE_TAG (for
+# example v0.7.6), then Fire now. The job runs at the head of main and builds the code of the tag.
+version: 1
+name: Server image
+on:
+  tag:
+    patterns: ["v*"]
+agent:
+  labels: [linux, image-build]
+checkout:
+  submodules: true
+nodes:
+  - id: image
+    # A build with no cache: some minutes for linux/amd64, more for linux/arm64 with QEMU.
+    timeout_seconds: 10800
+    env:
+      GHCR_USER: { secret: GHCR_USER }
+      GHCR_TOKEN: { secret: GHCR_TOKEN }
+    exec: [sh, scripts/server-image.sh]

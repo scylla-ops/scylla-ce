@@ -243,7 +243,20 @@ A JSON line has `ts`, `level`, `event` (`rpc` or the name of a business event), 
 
 ## Deploy
 
-1. Store `SCYLLA_TOKEN_PRIVATE_KEY`, `SCYLLA_SPICEDB_KEY` and `SCYLLA_SECRET_KEY` in a secret store. Make the keys with `token keygen` and `secret keygen`. A key of a `.env` file stops the start. With no `SCYLLA_SECRET_KEY`, the server starts but refuses the secrets of the projects (`SECRET_KEY_MISSING`).
+The image `ghcr.io/scylla-ops/scylla-ce:<version>` has the server and the web app, for `linux/amd64` and `linux/arm64`. It listens on the port 8080 and writes JSON logs. The Scylla pipeline `.scylla/pipelines/server-image.yaml` pushes it at each tag (`scripts/server-image.sh`), also with the tag `<major>.<minor>` (the last patch of this minor version) and `latest`. `deploy/compose.yaml` runs it with Postgres, SpiceDB, the migrate job and a daily backup of the two databases:
+
+```sh
+cd deploy
+cp .env.example .env && chmod 600 .env     # then fill each value: the file tells how to make the keys
+docker compose up -d                        # the server on http://127.0.0.1:8080
+echo "$PASSWORD" | docker compose run --rm -T scylla-ce user create --email alice@example.com --name Alice --password-stdin --admin
+```
+
+To build the image from the sources: `git submodule update --init --recursive`, then `docker build -f docker/server.Dockerfile --build-arg SCYLLA_BUILD=$(git rev-parse HEAD) -t scylla-ce .`.
+
+Each deploy does these steps. `deploy/compose.yaml` does the steps 2, 4 (`migrate`) and 5.
+
+1. Store `SCYLLA_TOKEN_PRIVATE_KEY`, `SCYLLA_SPICEDB_KEY` and `SCYLLA_SECRET_KEY` in a secret store. Make the keys with `token keygen` and `secret keygen`. A key of the `.env` file at the root of the repository (the dev keys) stops the start. With no `SCYLLA_SECRET_KEY`, the server starts but refuses the secrets of the projects (`SECRET_KEY_MISSING`).
 2. Run SpiceDB with a Postgres datastore, and set `SCYLLA_SPICEDB_ENDPOINT`.
 3. Set `SCYLLA_API_URL` and `SCYLLA_APP_URL` to the public URL of the server, `SCYLLA_SMTP_URL` and `SCYLLA_MAIL_FROM`, and choose `SCYLLA_SIGN_UP_MODE`. An instance admin can replace the SMTP relay at runtime in the web app (Admin > Mail), with no restart: the relay of the mail settings wins, and "Use the server default" gives `SCYLLA_SMTP_URL` back. Its password needs `SCYLLA_SECRET_KEY`.
 4. Run `scylla-ce migrate` one time, as a job. Add the first instance admin with `user create --admin`, and the identity providers with `provider add-oidc` or `provider add-github`.
