@@ -67,6 +67,8 @@ pub(super) struct Push {
 /// The head commit of a push.
 #[derive(Deserialize)]
 pub(super) struct HeadCommit {
+    /// The sha of the commit.
+    pub(super) id: String,
     /// The message.
     pub(super) message: String,
     /// The author.

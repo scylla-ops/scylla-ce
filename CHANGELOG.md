@@ -7,6 +7,11 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Fixed
+
+- The GitHub push of an annotated tag starts its run on the commit of the tag. Before, the run took
+  the sha of the tag object, and its checkout failed ("HEAD is …, not the commit …").
+
 ## [0.7.7] - 2026-12-07
 
 The server now has a public Docker image, `ghcr.io/scylla-ops/scylla-ce`, for `linux/amd64` and

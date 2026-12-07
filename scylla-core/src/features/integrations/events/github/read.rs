@@ -102,9 +102,10 @@ fn push(key: &str, envelope: &Envelope, push: Push) -> Incoming {
         return Incoming::Ignored;
     };
 
-    // Take the author of the head commit.
+    // Take the sha and the author of the head commit.
     let sender = envelope.sender.as_ref();
     let head = push.head_commit;
+    let sha = head.as_ref().map_or(push.after, |head| head.id.clone());
     let login = head
         .as_ref()
         .and_then(|head| head.author.as_ref())
@@ -119,7 +120,7 @@ fn push(key: &str, envelope: &Envelope, push: Push) -> Incoming {
         repository: repository_of(repository),
         change,
         commit: EventCommit {
-            sha: push.after,
+            sha,
             message: head.map(|head| head.message),
             author_login: login,
             avatar,
