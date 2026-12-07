@@ -1,0 +1,7 @@
+# The context of docker/server.Dockerfile: the sources, with no build output and no secret.
+**/target
+**/node_modules
+**/.git
+/dist
+/web/dist
+/deploy/.env

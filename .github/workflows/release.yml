@@ -1,6 +1,7 @@
 # At each tag v*: builds the agent for each platform, publishes the archives and SHA256SUMS in
-# the release of the tag, and pushes the image ghcr.io/scylla-ops/scylla-agent. A tag with a `-`
-# is a pre-release, and it does not change `latest`.
+# the release of the tag, and pushes the image ghcr.io/scylla-ops/scylla-agent. server-image.yml
+# pushes the image of the server, ghcr.io/scylla-ops/scylla-ce. A tag with a `-` is a pre-release,
+# and it does not change `latest`.
 name: release
 
 on:
@@ -164,3 +165,13 @@ jobs:
       - uses: sigstore/cosign-installer@v4.1.3
       - name: signature
         run: cosign sign --yes "ghcr.io/scylla-ops/scylla-agent@${{ steps.build.outputs.digest }}"
+
+  server-image:
+    needs: version
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/server-image.yml
+    with:
+      tag: ${{ github.ref_name }}
