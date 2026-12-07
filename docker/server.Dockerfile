@@ -7,8 +7,9 @@
 # (0.7.6+240da00), or with +dev when it is empty. Only the release workflow sets
 # SCYLLA_RELEASE=true: then the versions are bare.
 
-# The build has no VITE_API_URL, so the web app calls the origin that serves it.
-FROM node:22-bookworm-slim AS web
+# The build has no VITE_API_URL, so the web app calls the origin that serves it. The web app is
+# the same for each architecture, so it builds one time, on the platform of the builder.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS web
 RUN corepack enable
 WORKDIR /web
 COPY web/ .

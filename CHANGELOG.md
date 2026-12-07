@@ -10,8 +10,8 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 ### Added
 
 - The image of the server, `ghcr.io/scylla-ops/scylla-ce`, with the web app, for `linux/amd64` and
-  `linux/arm64`. The release workflow pushes it at each tag (`<version>`, `<major>.<minor>` and
-  `latest`), and the image of 0.7.6 is the first. `deploy/compose.yaml` runs it with Postgres,
+  `linux/arm64`. The Scylla pipeline `server-image` pushes it at each tag (`<version>`,
+  `<major>.<minor>` and `latest`), and the image of 0.7.6 is the first. `deploy/compose.yaml` runs it with Postgres,
   SpiceDB, the migrate job and a daily backup of the two databases.
 
 ## [0.7.6] - 2026-12-02

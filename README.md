@@ -243,7 +243,7 @@ A JSON line has `ts`, `level`, `event` (`rpc` or the name of a business event), 
 
 ## Deploy
 
-The image `ghcr.io/scylla-ops/scylla-ce:<version>` has the server and the web app, for `linux/amd64` and `linux/arm64`. It listens on the port 8080 and writes JSON logs. The release workflow pushes it at each tag, also with the tag `<major>.<minor>` (the last patch of this minor version) and `latest`. `deploy/compose.yaml` runs it with Postgres, SpiceDB, the migrate job and a daily backup of the two databases:
+The image `ghcr.io/scylla-ops/scylla-ce:<version>` has the server and the web app, for `linux/amd64` and `linux/arm64`. It listens on the port 8080 and writes JSON logs. The Scylla pipeline `.scylla/pipelines/server-image.yaml` pushes it at each tag (`scripts/server-image.sh`), also with the tag `<major>.<minor>` (the last patch of this minor version) and `latest`. `deploy/compose.yaml` runs it with Postgres, SpiceDB, the migrate job and a daily backup of the two databases:
 
 ```sh
 cd deploy
