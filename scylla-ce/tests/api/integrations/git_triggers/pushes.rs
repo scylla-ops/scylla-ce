@@ -70,6 +70,35 @@ async fn a_push_or_a_tag_that_matches_a_trigger_starts_one_run(pool: PgPool) {
     assert_eq!(trigger.unwrap().last_status(), FireStatus::Ok);
 }
 
+/// The sha of an annotated tag object: GitHub gives it in `after` of the push of the tag.
+const TAG_OBJECT_SHA: &str = "fedcba9876543210fedcba9876543210fedcba98";
+
+/// The push of an annotated tag starts a run on the commit of the tag, not on the tag object.
+#[sqlx::test(migrations = false)]
+async fn an_annotated_tag_runs_on_its_commit(pool: PgPool) {
+    // given
+    let (app, _fake) = app_with_fake(pool).await;
+    let linked = linked(&app, "github").await;
+    let tag = [("tag", json!({ "patterns": ["v*"] }))];
+    let (release, _) = pipeline_with(&app, &linked, &tag).await;
+    let mut annotated = github_push("refs/tags/v2.0.0", OTHER_SHA, "Release");
+    annotated["after"] = json!(TAG_OBJECT_SHA);
+
+    // when
+    let done = deliver_github(&app, "push", "d-1", &annotated).await;
+
+    // then
+    assert_eq!(done.error, "");
+    let jobs = jobs_of(&app, &linked, &release).await;
+    assert_eq!(jobs.len(), 1);
+    let source = jobs[0].source.as_ref().unwrap();
+    assert_eq!(source.event(), SourceEvent::Tag);
+    assert_eq!(
+        (source.sha.as_str(), source.tag.as_str()),
+        (OTHER_SHA, "v2.0.0")
+    );
+}
+
 /// A developer pushes a branch, and the push starts a run. Then she opens a pull request from
 /// that branch: the pull request goes into the source of the same run, and nothing new starts. A
 /// manual run on the commit is a new run.
