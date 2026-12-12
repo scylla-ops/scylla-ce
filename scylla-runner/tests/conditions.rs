@@ -10,7 +10,7 @@ use scylla_domain::projects::pipelines::PipelineHolder;
 use scylla_proto::pipelines::v1::{
     env_var, node, EnvVar, Exec, Job, JobStatus, Node, NodeStatus, Test,
 };
-use scylla_runner::Settings;
+use scylla_runner_sdk::Settings;
 use scylla_testkit::{
     case, exec_node, literal, merge_node, output, rule, switch_node, text, var, TestApp,
 };
@@ -27,7 +27,9 @@ async fn run(pool: PgPool, pipelines: Vec<Vec<Node>>) -> Vec<Job> {
     let project = text(&app.create_project(owner, "alpha").await.unwrap().id).to_owned();
     let created = app.create_app(owner, workspace, true).await.unwrap();
     let url = format!("http://{}", app.addr);
-    let config = scylla_runner::join(&url, &created.join_code).await.unwrap();
+    let config = scylla_runner_sdk::join(&url, &created.join_code)
+        .await
+        .unwrap();
     let runner = ActorId::parse(&config.app_id).unwrap();
     app.grant(&[PipelineHolder::RUNNER.of(workspace, runner)])
         .await;
@@ -40,7 +42,7 @@ async fn run(pool: PgPool, pipelines: Vec<Vec<Node>>) -> Vec<Job> {
         stream_life: None,
     };
     let (stop, stopped) = oneshot::channel::<()>();
-    let task = tokio::spawn(scylla_runner::run(config, settings, async {
+    let task = tokio::spawn(scylla_runner_sdk::run(config, settings, async {
         let _ = stopped.await;
     }));
 

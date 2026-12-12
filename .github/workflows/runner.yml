@@ -9,12 +9,14 @@ on:
     branches: [main]
     paths:
       - scylla-runner/**
+      - scylla-runner-sdk/**
       - scylla-core/src/features/identity/runners/**
       - Cargo.lock
       - .github/workflows/runner.yml
   pull_request:
     paths:
       - scylla-runner/**
+      - scylla-runner-sdk/**
       - scylla-core/src/features/identity/runners/**
       - .github/workflows/runner.yml
 
@@ -43,6 +45,6 @@ jobs:
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --locked -p scylla-runner --all-targets -- -D warnings
-      - run: cargo test --locked -p scylla-runner --lib --bins
+      - run: cargo clippy --locked -p scylla-runner -p scylla-runner-sdk --all-targets -- -D warnings
+      - run: cargo test --locked -p scylla-runner -p scylla-runner-sdk --lib --bins
 

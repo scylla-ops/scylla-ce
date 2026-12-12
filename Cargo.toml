@@ -9,6 +9,7 @@ members = [
     "scylla-testkit",
     "scylla-ce",
     "scylla-runner",
+    "scylla-runner-sdk",
 ]
 
 [workspace.package]
@@ -26,6 +27,7 @@ missing_docs_in_private_items = "deny"
 
 [workspace.dependencies]
 scylla-runner = { path = "scylla-runner" }
+scylla-runner-sdk = { path = "scylla-runner-sdk" }
 scylla-ce = { path = "scylla-ce" }
 scylla-core = { path = "scylla-core" }
 scylla-domain = { path = "scylla-domain" }

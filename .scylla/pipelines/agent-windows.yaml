@@ -36,7 +36,7 @@ nodes:
     script: |
       set -eu
       . C:/scylla/.ops/win-agent/env.sh
-      cargo clippy --locked -p scylla-runner --all-targets -- -D warnings
+      cargo clippy --locked -p scylla-runner -p scylla-runner-sdk --all-targets -- -D warnings
   - id: unit
     needs: [clippy]
     timeout_seconds: 3600
@@ -45,4 +45,4 @@ nodes:
     script: |
       set -eu
       . C:/scylla/.ops/win-agent/env.sh
-      cargo test --locked -p scylla-runner --lib --bins
+      cargo test --locked -p scylla-runner -p scylla-runner-sdk --lib --bins

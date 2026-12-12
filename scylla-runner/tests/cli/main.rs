@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use scylla_domain::identity::actors::ActorId;
 use scylla_domain::projects::pipelines::PipelineHolder;
-use scylla_runner::RunnerConfig;
+use scylla_runner_sdk::RunnerConfig;
 use scylla_testkit::TestApp;
 use sqlx::PgPool;
 use tokio::process::Command;

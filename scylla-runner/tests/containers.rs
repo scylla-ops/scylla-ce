@@ -11,7 +11,7 @@ use std::time::Duration;
 use scylla_domain::identity::actors::ActorId;
 use scylla_domain::projects::pipelines::PipelineHolder;
 use scylla_proto::pipelines::v1::{node, Container, Exec, Job, JobStatus};
-use scylla_runner::RunnerConfig;
+use scylla_runner_sdk::RunnerConfig;
 use scylla_testkit::{exec_node, text, TestApp};
 use sqlx::PgPool;
 use tokio::process::{Child, Command};
@@ -61,7 +61,7 @@ async fn start_runner(
     let created = app.create_app(owner, workspace, true).await.unwrap();
     let file = folder.file("runner.json");
     let url = format!("http://{}", app.addr);
-    scylla_runner::join_and_save(&file, &url, &created.join_code)
+    scylla_runner_sdk::join_and_save(&file, &url, &created.join_code)
         .await
         .unwrap();
     let config = RunnerConfig::load(&file).unwrap();

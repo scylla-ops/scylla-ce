@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - scylla-runner/**
+      - scylla-runner-sdk/**
       - scylla-core/src/features/identity/runners/**
       - scripts/runner-install-*.sh
       - docker/runner.Dockerfile

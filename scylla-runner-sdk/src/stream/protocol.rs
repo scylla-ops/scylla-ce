@@ -35,6 +35,7 @@ pub(super) fn check(range: Option<&AgentProtocolRange>, url: &str) {
     };
     if current > RUNNER_PROTOCOL {
         tracing::warn!(
+            target: "scylla_runner::stream::protocol",
             protocol = RUNNER_PROTOCOL,
             server = current,
             update = %update_command(url),

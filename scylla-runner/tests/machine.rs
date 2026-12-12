@@ -4,7 +4,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use scylla_domain::identity::actors::ActorId;
-use scylla_runner::Settings;
+use scylla_runner_sdk::Settings;
 use scylla_testkit::TestApp;
 use sqlx::PgPool;
 use tokio::sync::oneshot;
@@ -19,7 +19,9 @@ async fn the_runner_tells_its_machine(pool: PgPool) {
     let workspace = app.workspace_of(owner).await;
     let created = app.create_app(owner, workspace, true).await.unwrap();
     let url = format!("http://{}", app.addr);
-    let config = scylla_runner::join(&url, &created.join_code).await.unwrap();
+    let config = scylla_runner_sdk::join(&url, &created.join_code)
+        .await
+        .unwrap();
     let id = config.app_id.clone();
     let root = std::env::temp_dir().join(format!("scylla-runner-{}", ActorId::generate()));
     let settings = Settings {
@@ -33,7 +35,7 @@ async fn the_runner_tells_its_machine(pool: PgPool) {
     let (stop, stopped) = oneshot::channel::<()>();
 
     // when
-    let task = tokio::spawn(scylla_runner::run(config, settings, async {
+    let task = tokio::spawn(scylla_runner_sdk::run(config, settings, async {
         let _ = stopped.await;
     }));
     let mut read = app.get_app(owner, &id).await.unwrap().app.unwrap();

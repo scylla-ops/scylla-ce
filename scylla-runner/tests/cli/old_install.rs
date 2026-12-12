@@ -6,7 +6,7 @@ use std::time::Duration;
 use scylla_domain::identity::actors::ActorId;
 use scylla_domain::projects::pipelines::PipelineHolder;
 use scylla_proto::pipelines::v1::{node, Exec, JobStatus};
-use scylla_runner::RunnerConfig;
+use scylla_runner_sdk::RunnerConfig;
 use scylla_testkit::{exec_node, text};
 use sqlx::PgPool;
 

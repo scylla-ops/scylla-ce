@@ -14,7 +14,7 @@ use std::process::ExitCode;
 
 use clap::error::ErrorKind;
 use clap::{Args, CommandFactory, Parser, Subcommand};
-use scylla_runner::{RunnerError, Settings};
+use scylla_runner_sdk::{RunnerError, Settings};
 
 /// The command line of `scylla-runner`.
 #[derive(Parser)]
@@ -102,7 +102,7 @@ fn main() -> ExitCode {
 fn execute(cli: Cli) -> Result<(), RunnerError> {
     let Some(command) = cli.command else {
         if cli.protocol {
-            println!("{}", scylla_runner::RUNNER_PROTOCOL);
+            println!("{}", scylla_runner_sdk::RUNNER_PROTOCOL);
             return Ok(());
         }
         Cli::command()
@@ -147,7 +147,7 @@ async fn join(path: &Path, url: &str, code: &str, force: bool) -> Result<(), Run
             path.display()
         )));
     }
-    let config = scylla_runner::join_and_save(path, url, code).await?;
+    let config = scylla_runner_sdk::join_and_save(path, url, code).await?;
     println!(
         "joined the app {}; the file is {}",
         config.app_id,
@@ -164,7 +164,7 @@ async fn run(
     stop: impl Future<Output = ()>,
 ) -> Result<(), RunnerError> {
     let join_with = args.url.as_deref().zip(args.join_code.as_deref());
-    let (config, joined) = scylla_runner::load_or_join(path, join_with).await?;
+    let (config, joined) = scylla_runner_sdk::load_or_join(path, join_with).await?;
     if joined {
         println!(
             "joined the app {}; the file is {}",
@@ -179,7 +179,7 @@ async fn run(
         keep_workspace: args.keep_workspace,
         stream_life: None,
     };
-    scylla_runner::run(config, settings, stop).await
+    scylla_runner_sdk::run(config, settings, stop).await
 }
 
 /// Reads the choice of a container runtime: `auto` or no value finds `docker`, then `podman`, in

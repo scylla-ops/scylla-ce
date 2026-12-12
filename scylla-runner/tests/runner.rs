@@ -10,7 +10,7 @@ use scylla_domain::projects::pipelines::PipelineHolder;
 use scylla_proto::pipelines::v1::{
     env_var, node, EnvVar, Exec, Job, JobStatus, Node, NodeStatus, Script,
 };
-use scylla_runner::{RunnerConfig, Settings};
+use scylla_runner_sdk::{RunnerConfig, Settings};
 use scylla_testkit::{exec_node, text, TestApp};
 use sqlx::PgPool;
 use tokio::sync::oneshot;
@@ -27,7 +27,7 @@ struct Running {
     /// Stops the runner.
     stop: Option<oneshot::Sender<()>>,
     /// The task of the runner.
-    task: tokio::task::JoinHandle<Result<(), scylla_runner::RunnerError>>,
+    task: tokio::task::JoinHandle<Result<(), scylla_runner_sdk::RunnerError>>,
 }
 
 impl Running {
@@ -46,7 +46,9 @@ async fn runner(app: &TestApp, owner: ActorId) -> Running {
     let workspace = app.workspace_of(owner).await;
     let created = app.create_app(owner, workspace, true).await.unwrap();
     let url = format!("http://{}", app.addr);
-    let config: RunnerConfig = scylla_runner::join(&url, &created.join_code).await.unwrap();
+    let config: RunnerConfig = scylla_runner_sdk::join(&url, &created.join_code)
+        .await
+        .unwrap();
     let id = ActorId::parse(&config.app_id).unwrap();
     app.grant(&[PipelineHolder::RUNNER.of(workspace, id)]).await;
     let root = std::env::temp_dir().join(format!("scylla-runner-{}", ActorId::generate()));
@@ -58,7 +60,7 @@ async fn runner(app: &TestApp, owner: ActorId) -> Running {
         stream_life: None,
     };
     let (stop, stopped) = oneshot::channel();
-    let task = tokio::spawn(scylla_runner::run(config, settings, async {
+    let task = tokio::spawn(scylla_runner_sdk::run(config, settings, async {
         let _ = stopped.await;
     }));
     Running {
@@ -244,7 +246,9 @@ async fn the_join_names_the_key_after_the_machine(pool: PgPool) {
     let url = format!("http://{}", app.addr);
 
     // when
-    let config = scylla_runner::join(&url, &created.join_code).await.unwrap();
+    let config = scylla_runner_sdk::join(&url, &created.join_code)
+        .await
+        .unwrap();
 
     // then
     let keys = app.get_app(owner, &config.app_id).await.unwrap().keys;
@@ -266,8 +270,12 @@ async fn a_first_start_joins_one_time(pool: PgPool) {
     let join_with = Some((url.as_str(), created.join_code.as_str()));
 
     // when
-    let (first, joined) = scylla_runner::load_or_join(&path, join_with).await.unwrap();
-    let (second, again) = scylla_runner::load_or_join(&path, join_with).await.unwrap();
+    let (first, joined) = scylla_runner_sdk::load_or_join(&path, join_with)
+        .await
+        .unwrap();
+    let (second, again) = scylla_runner_sdk::load_or_join(&path, join_with)
+        .await
+        .unwrap();
 
     // then
     let _ = std::fs::remove_dir_all(&root);

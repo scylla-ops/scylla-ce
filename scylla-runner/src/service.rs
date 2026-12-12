@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use scylla_runner::RunnerError;
+use scylla_runner_sdk::RunnerError;
 use tokio::sync::oneshot;
 use tracing_appender::rolling::{Builder, Rotation};
 use windows_service::service::{

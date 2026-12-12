@@ -96,7 +96,11 @@ pub(crate) async fn session(
         .await
         .map_err(|status| protocol::refusal(&status, &shared.config.url))?
         .into_inner();
-    tracing::info!(app = %shared.config.app_id, "the stream is open");
+    tracing::info!(
+        target: "scylla_runner::stream::session",
+        app = %shared.config.app_id,
+        "the stream is open"
+    );
     let opened = Instant::now();
     let limit = shared.life.limit().map(|limit| opened + limit);
 
@@ -114,7 +118,11 @@ pub(crate) async fn session(
                 }
                 Ok(None) => return Ok(End::Closed),
                 Err(status) if matches!(status.code(), Code::Unauthenticated | Code::Aborted) => {
-                    tracing::info!(reason = status.message(), "the server closed the stream");
+                    tracing::info!(
+                        target: "scylla_runner::stream::session",
+                        reason = status.message(),
+                        "the server closed the stream"
+                    );
                     return Ok(End::Closed);
                 }
                 Err(status) => {
@@ -130,7 +138,10 @@ pub(crate) async fn session(
                 }
             }
             () = at(limit) => {
-                tracing::info!("the stream is at the limit of its life: the runner opens a new one");
+                tracing::info!(
+                    target: "scylla_runner::stream::session",
+                    "the stream is at the limit of its life: the runner opens a new one"
+                );
                 drop(up);
                 last_messages(shared, git, &mut down).await;
                 return Ok(End::Renewed);
@@ -171,7 +182,10 @@ async fn last_messages(
         }
     };
     if timeout(LAST_MESSAGES, read).await.is_err() {
-        tracing::warn!("the server did not end the stream that the runner closed");
+        tracing::warn!(
+            target: "scylla_runner::stream::session",
+            "the server did not end the stream that the runner closed"
+        );
     }
 }
 
@@ -185,13 +199,13 @@ fn answer(shared: &Shared, git: Option<Git>, message: Option<Down>) {
                 .as_ref()
                 .map(|id| id.value.clone())
                 .unwrap_or_default();
-            tracing::info!(%job, "a job starts");
+            tracing::info!(target: "scylla_runner::stream::session", %job, "a job starts");
             let (settings, outbox) = (shared.settings.clone(), shared.outbox.clone());
             shared.jobs.start(dispatch, settings, git, outbox);
         }
         Some(Down::Cancel(cancel)) => {
             let job = cancel.job_id.map(|id| id.value).unwrap_or_default();
-            tracing::info!(%job, "a job stops");
+            tracing::info!(target: "scylla_runner::stream::session", %job, "a job stops");
             shared.jobs.cancel(&job);
         }
         Some(Down::Welcome(welcome)) => {

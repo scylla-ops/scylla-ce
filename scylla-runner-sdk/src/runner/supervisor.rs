@@ -70,10 +70,18 @@ pub async fn run(
             }
             Err(RunnerError::Refused(reason)) => break Err(RunnerError::Refused(reason)),
             Err(RunnerError::Disabled(reason)) => {
-                tracing::warn!(%reason, "the app is disabled: the runner waits");
+                tracing::warn!(
+                    target: "scylla_runner::runner::supervisor",
+                    %reason,
+                    "the app is disabled: the runner waits"
+                );
                 shared.jobs.cancel_all();
             }
-            Err(error) => tracing::warn!(%error, "the stream ended"),
+            Err(error) => tracing::warn!(
+                target: "scylla_runner::runner::supervisor",
+                %error,
+                "the stream ended"
+            ),
             Ok(End::Closed) => {}
         }
         if start.elapsed() > STABLE {

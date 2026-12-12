@@ -70,7 +70,11 @@ pub(super) async fn run(
     events::send(outbox, job, EventKind::CheckoutStarted, Event::default()).await;
     let config = Config::of(checkout, git);
     if config.header_in_args() {
-        tracing::warn!(%job, "git is older than 2.31: the header of the checkout is in its arguments");
+        tracing::warn!(
+            target: "scylla_runner::jobs::checkout",
+            %job,
+            "git is older than 2.31: the header of the checkout is in its arguments"
+        );
     }
     let mut runner = Runner {
         dir,

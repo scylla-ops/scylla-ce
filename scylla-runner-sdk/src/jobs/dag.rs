@@ -248,10 +248,19 @@ async fn remove(dir: PathBuf, container: Option<(&str, &str)>) {
             .status()
             .await;
         if let Err(error) = emptied {
-            tracing::warn!(%error, "the container that empties a work folder did not start");
+            tracing::warn!(
+                target: "scylla_runner::jobs::dag",
+                %error,
+                "the container that empties a work folder did not start"
+            );
         }
     }
     if let Err(error) = tokio::fs::remove_dir_all(&dir).await {
-        tracing::warn!(%error, dir = %dir.display(), "the work folder of a job stays");
+        tracing::warn!(
+            target: "scylla_runner::jobs::dag",
+            %error,
+            dir = %dir.display(),
+            "the work folder of a job stays"
+        );
     }
 }
