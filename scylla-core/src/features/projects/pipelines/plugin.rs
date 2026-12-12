@@ -4,7 +4,7 @@ use scylla_domain::projects::pipelines::{PipelineAccess, PipelineCaller, Pipelin
 use scylla_extension::{EditionBuilder, Plugin};
 
 /// Adds the permission model of the pipelines and of the jobs, and the role `runner` of the
-/// agents in a workspace and in a project. The services need the open streams of the agents, so
+/// runners in a workspace and in a project. The services need the open streams of the runners, so
 /// the server adds them. The tables come from the core migrations.
 pub(crate) struct Pipelines;
 

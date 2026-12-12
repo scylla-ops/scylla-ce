@@ -39,7 +39,7 @@ enum Split<'a> {
 
 /// The figures of one row, with its key.
 struct Row {
-    /// The project, the pipeline or the agent of a group.
+    /// The project, the pipeline or the runner of a group.
     id: Option<Uuid>,
     /// The origin of a group.
     origin: Option<String>,
@@ -88,7 +88,7 @@ pub(crate) async fn buckets(
         .collect())
 }
 
-/// Returns the figures of each group with a job. A job with no agent is in no group of agents.
+/// Returns the figures of each group with a job. A job with no runner is in no group of runners.
 pub(crate) async fn groups(
     tx: &mut Tx<'_>,
     slice: Slice<'_>,
@@ -106,7 +106,7 @@ fn key(by: GroupBy, row: &Row) -> Option<GroupKey> {
     match by {
         GroupBy::Project => row.id.map(|id| GroupKey::Project(ProjectId::from_db(id))),
         GroupBy::Pipeline => row.id.map(|id| GroupKey::Pipeline(PipelineId::from_db(id))),
-        GroupBy::Agent => row.id.map(|id| GroupKey::Agent(AppId::from_db(id))),
+        GroupBy::Runner => row.id.map(|id| GroupKey::Runner(AppId::from_db(id))),
         GroupBy::Origin => row
             .origin
             .as_deref()
@@ -127,7 +127,7 @@ async fn rows(
         Split::Buckets(bounds) => ("bucket", bounds),
         Split::Groups(GroupBy::Project) => ("project", &[]),
         Split::Groups(GroupBy::Pipeline) => ("pipeline", &[]),
-        Split::Groups(GroupBy::Agent) => ("agent", &[]),
+        Split::Groups(GroupBy::Runner) => ("agent", &[]),
         Split::Groups(GroupBy::Origin) => ("origin", &[]),
     };
     let jobs = slice.jobs;
@@ -174,7 +174,7 @@ async fn rows(
         &visible,
         &projects,
         &pipelines,
-        jobs.agent.map(AppId::to_db),
+        jobs.runner.map(AppId::to_db),
         &origins as &[&str],
         slice.period.from,
         slice.period.to,

@@ -59,7 +59,7 @@ impl JobsGrpc {
         let request = request.into_inner();
         let summary = request.view() == pb::JobView::Summary;
         let workspace: WorkspaceId = parse::required(request.workspace_id, "workspace_id")?;
-        let agent: Option<AppId> = request
+        let runner: Option<AppId> = request
             .agent_id
             .map(|id| parse::field(id, "agent_id"))
             .transpose()?;
@@ -86,7 +86,7 @@ impl JobsGrpc {
         let scope = WorkspaceJobs {
             workspace,
             visible,
-            agent,
+            runner,
             projects,
             pipelines,
         };

@@ -64,7 +64,7 @@ impl Step {
 pub enum EnvValue {
     /// A text in clear.
     Literal(String),
-    /// A secret of the project, by its name. The agent gets its value at the dispatch.
+    /// A secret of the project, by its name. The runner gets its value at the dispatch.
     Secret(SecretName),
 }
 
@@ -80,9 +80,9 @@ pub struct EnvVar {
 /// Where a node runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Runtime {
-    /// A child process of the agent.
+    /// A child process of the runner.
     Process,
-    /// A container of an image. Only an agent with a container runtime gets it.
+    /// A container of an image. Only a runner with a container runtime gets it.
     Container {
         /// The image, for example `rust:1.97`.
         image: String,

@@ -14,7 +14,7 @@ use crate::features::projects::no_gate::NoGate;
 use crate::infra::vcs::{VcsClients, VcsOptions};
 use crate::SignUpMode;
 
-/// Returns what the loop shares with the Git integration: the pool, no hook, no agent, and the
+/// Returns what the loop shares with the Git integration: the pool, no hook, no runner, and the
 /// public providers, with the TLS provider of the process.
 fn context(pool: PgPool) -> IntegrationContext {
     crate::infra::tls::install();
@@ -226,7 +226,7 @@ async fn tick_skips_the_triggers_of_an_archived_pipeline(pool: PgPool) {
     assert!(next);
 }
 
-/// A time of a trigger whose job still waits for an agent makes no job: the history records it as
+/// A time of a trigger whose job still waits for a runner makes no job: the history records it as
 /// skipped with the reason, and the trigger keeps it as its last result.
 #[sqlx::test(migrator = "crate::infra::db::MIGRATOR")]
 async fn tick_skips_a_time_while_a_job_of_the_trigger_waits(pool: PgPool) {

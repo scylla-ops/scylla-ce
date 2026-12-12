@@ -1,10 +1,10 @@
-//! The Apps: the machine identities of a workspace. An agent is an App that runs jobs.
+//! The Apps: the machine identities of a workspace. A runner is an App that runs jobs.
 
 use time::OffsetDateTime;
 
 use crate::identity::actors::{Actor, ActorId, ActorKind};
-use crate::identity::agents::AgentLabels;
-pub use crate::identity::agents::Host;
+pub use crate::identity::runners::Host;
+use crate::identity::runners::RunnerLabels;
 use crate::platform::images::Icon;
 use crate::tenancy::workspaces::{Workspace, WorkspaceId};
 use crate::{Id, Name, Page, PageRequest};
@@ -36,20 +36,20 @@ pub struct App {
     pub workspace_id: WorkspaceId,
     /// The display name.
     pub name: String,
-    /// `true` for an agent: an App that runs jobs.
+    /// `true` for a runner: an App that runs jobs.
     pub runner: bool,
     /// The actor that created the App.
     pub created_by: ActorId,
     /// The creation time.
     pub created_at: OffsetDateTime,
-    /// The last open, renewal or close of a stream of the agent.
+    /// The last open, renewal or close of a stream of the runner.
     pub last_seen_at: Option<OffsetDateTime>,
     /// The host of the last stream, or `None` before the first stream.
     pub host: Option<Host>,
     /// The time when an admin disabled the App, or `None` while it is enabled.
     pub disabled_at: Option<OffsetDateTime>,
     /// The labels that the admins gave to the App.
-    pub labels: AgentLabels,
+    pub labels: RunnerLabels,
     /// The custom icon that the admins gave to the App, or `None` for the default icon.
     pub icon: Option<Icon>,
 }
@@ -92,7 +92,7 @@ pub struct NewApp {
     pub created_by: ActorId,
     /// The display name.
     pub name: AppName,
-    /// `true` for an agent.
+    /// `true` for a runner.
     pub runner: bool,
 }
 
@@ -101,7 +101,7 @@ pub struct NewApp {
 pub struct ListApps {
     /// The workspace.
     pub workspace_id: WorkspaceId,
-    /// Only the agents, only the other Apps, or all if `None`.
+    /// Only the runners, only the other Apps, or all if `None`.
     pub runner: Option<bool>,
     /// The page to return.
     pub page: PageRequest<AppId>,
@@ -156,7 +156,7 @@ crate::authz! {
         /// The route `RemoveCiIdentity`.
         permission remove_ci_identity = creator;
         /// The route `SetAppLabels`: the admins of the workspace only, not the creator, so the
-        /// machine of an agent cannot choose its jobs.
+        /// machine of a runner cannot choose its jobs.
         permission set_app_labels = nil;
         /// The route `SetAppIcon`: the admins of the workspace only, not the creator.
         permission set_app_icon = nil;
@@ -188,7 +188,7 @@ crate::authz! {
         permission rename_app_key = manage;
         /// The route `GetAgentStats`, on each App of this workspace.
         permission get_agent_stats = read;
-        /// The route `ListAgentStats`: the agents of this workspace.
+        /// The route `ListAgentStats`: the runners of this workspace.
         permission list_agent_stats = read;
         /// The route `CreateAppToken`, on each App of this workspace.
         permission create_app_token = manage;

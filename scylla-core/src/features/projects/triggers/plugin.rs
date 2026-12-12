@@ -4,7 +4,7 @@ use scylla_domain::projects::triggers::{TriggerAccess, TriggerCaller, TriggerHol
 use scylla_extension::{EditionBuilder, Plugin};
 
 /// Adds the permission model of the triggers. The service, the webhook route and the loop of the
-/// schedules need the open streams of the agents and the key of the secrets, so the server adds
+/// schedules need the open streams of the runners and the key of the secrets, so the server adds
 /// them. The tables come from the core migrations.
 pub(crate) struct Triggers;
 

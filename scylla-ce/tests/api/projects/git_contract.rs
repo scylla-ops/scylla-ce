@@ -13,7 +13,7 @@ use scylla_testkit::{exec_node, id, text};
 use sqlx::PgPool;
 use tonic::Code;
 
-use super::runs::{agent, pipeline};
+use super::runs::{pipeline, runner};
 use crate::{app, assert_code};
 
 /// With no linked repository, the RPCs that read the pipeline files and move to the files give
@@ -64,15 +64,15 @@ async fn the_events_of_a_checkout_change_nothing(pool: PgPool) {
     // given
     let app = app(pool).await;
     let (owner, workspace, _, pipeline) = pipeline(&app, vec![exec_node("build", &[])]).await;
-    let mut agent = agent(&app, owner, workspace, true, 1, "").await;
+    let mut runner = runner(&app, owner, workspace, true, 1, "").await;
     let job = app.run_pipeline(owner, &pipeline).await.unwrap();
     let job = text(&job.id).to_owned();
-    let dispatch = agent.dispatch().await;
+    let dispatch = runner.dispatch().await;
 
     // when
-    agent.event(&job, EventKind::CheckoutStarted, "").await;
-    agent.event(&job, EventKind::CheckoutFailed, "").await;
-    agent.event(&job, EventKind::JobStarted, "").await;
+    runner.event(&job, EventKind::CheckoutStarted, "").await;
+    runner.event(&job, EventKind::CheckoutFailed, "").await;
+    runner.event(&job, EventKind::JobStarted, "").await;
     let mut read = app.get_job(owner, &job).await.unwrap();
     for _ in 0..50 {
         if read.status != JobStatus::Pending as i32 {

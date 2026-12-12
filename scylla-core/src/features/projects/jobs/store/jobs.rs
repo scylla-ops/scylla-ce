@@ -1,7 +1,7 @@
 //! The SQL of the `jobs` table. A job comes back with its source from `job_sources`.
 
-use scylla_domain::identity::agents::AgentLabels;
 use scylla_domain::identity::apps::AppId;
+use scylla_domain::identity::runners::RunnerLabels;
 use scylla_domain::projects::jobs::{
     needs_conditions, needs_container, CancelReason, CheckoutRun, Job, JobId, JobStatus, NewJob,
     NodeRun, INVALID_FILE,
@@ -13,7 +13,7 @@ use scylla_extension::Tx;
 
 use super::row::{self, bad_status, Row};
 use super::sources;
-use crate::features::identity::agents::Features;
+use crate::features::identity::runners::Features;
 use crate::features::projects::pipelines::json;
 use crate::Error;
 
@@ -55,7 +55,7 @@ pub(crate) async fn insert(tx: &mut Tx<'_>, new: &NewJob) -> Result<Job, Error> 
         row::checkout(checkout.as_ref()),
         new.origin.as_str(),
         need_conditions,
-        &new.agent_labels.texts(),
+        &new.runner_labels.texts(),
     )
     .execute(&mut **tx)
     .await?;
@@ -134,7 +134,7 @@ pub(crate) async fn save(tx: &mut Tx<'_>, job: &mut Job) -> Result<(), Error> {
         job.id.to_db(),
         job.status.as_str(),
         json::runs(&job.runs),
-        job.agent_id.map(AppId::to_db),
+        job.runner_id.map(AppId::to_db),
         job.error,
         job.started_at,
         job.finished_at,
@@ -174,18 +174,18 @@ pub(crate) async fn delete(
     .transpose()
 }
 
-/// Gives the oldest pending job of a workspace with no agent to an agent, and returns it: of
-/// each project, or of `projects` only. A job with a container goes only to an agent with a
-/// container runtime, a job with a checkout only to an agent with `checkout`, a job with a
-/// switch, a merge or an `error` need only to an agent with `conditions`, and a job with labels
-/// only to an agent with each of them: in `automatic`, or in the labels of its App now.
+/// Gives the oldest pending job of a workspace with no runner to a runner, and returns it: of
+/// each project, or of `projects` only. A job with a container goes only to a runner with a
+/// container runtime, a job with a checkout only to a runner with `checkout`, a job with a
+/// switch, a merge or an `error` need only to a runner with `conditions`, and a job with labels
+/// only to a runner with each of them: in `automatic`, or in the labels of its App now.
 pub(crate) async fn claim(
     tx: &mut Tx<'_>,
     workspace: WorkspaceId,
     projects: Option<&[ProjectId]>,
-    agent: AppId,
+    runner: AppId,
     features: Features,
-    automatic: &AgentLabels,
+    automatic: &RunnerLabels,
 ) -> Result<Option<Job>, Error> {
     let projects: Option<Vec<_>> = projects.map(|ids| ids.iter().map(|id| id.to_db()).collect());
     let claimed = sqlx::query_scalar!(
@@ -201,7 +201,7 @@ pub(crate) async fn claim(
                      ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
          RETURNING id",
         workspace.to_db(),
-        agent.to_db(),
+        runner.to_db(),
         features.containers,
         projects.as_deref(),
         features.checkout,

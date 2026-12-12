@@ -74,15 +74,15 @@ async fn the_end_of_a_job_deletes_its_deploy_token(pool: PgPool) {
     let main = Kind::Branch("main".to_owned());
     let job = app.run_pipeline_on(linked.owner, &linked.pipeline, main);
     let job = text(&job.await.unwrap().id).to_owned();
-    let mut agent = app
-        .agent_with(linked.owner, linked.workspace, &["checkout"])
+    let mut runner = app
+        .runner_with(linked.owner, linked.workspace, &["checkout"])
         .await;
-    agent.dispatch_in(Duration::from_secs(10)).await.unwrap();
+    runner.dispatch_in(Duration::from_secs(10)).await.unwrap();
     let kept = app.checkout_tokens().await;
 
     // when
-    agent.event(&job, EventKind::JobStarted, "").await;
-    agent.event(&job, EventKind::JobFailed, "stopped").await;
+    runner.event(&job, EventKind::JobStarted, "").await;
+    runner.event(&job, EventKind::JobFailed, "stopped").await;
 
     // then
     assert_eq!(kept.len(), 1);

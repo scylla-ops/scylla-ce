@@ -1,4 +1,4 @@
-//! The `TestApp` helpers of the labels that the agent of a job of a pipeline must have.
+//! The `TestApp` helpers of the labels that the runner of a job of a pipeline must have.
 
 use scylla_domain::identity::actors::ActorId;
 use scylla_proto::pipelines::v1::{
@@ -9,7 +9,7 @@ use tonic::Status;
 use crate::{id, TestApp};
 
 impl TestApp {
-    /// Calls `CreatePipeline` as `actor` in a project, with the labels that the agent of a job
+    /// Calls `CreatePipeline` as `actor` in a project, with the labels that the runner of a job
     /// must have.
     pub async fn create_pipeline_with_labels(
         &self,
@@ -35,7 +35,7 @@ impl TestApp {
             .expect("pipeline in response"))
     }
 
-    /// Calls `UpdatePipeline` as `actor` with the labels that the agent of a job must have.
+    /// Calls `UpdatePipeline` as `actor` with the labels that the runner of a job must have.
     pub async fn set_pipeline_labels(
         &self,
         actor: ActorId,

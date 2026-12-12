@@ -1,8 +1,8 @@
 //! The conversions of the jobs and of their logs to the proto messages, with the reason why a
 //! pending job waits.
 
-use scylla_domain::identity::agents::Unfit;
 use scylla_domain::identity::apps::AppId;
+use scylla_domain::identity::runners::Unfit;
 use scylla_domain::integrations::sources::ApprovalState;
 use scylla_domain::projects::jobs::{
     needs_container, CheckoutRun, Job, JobApproval, JobStatus, LogBatch, LogStream, NodeRun,
@@ -14,21 +14,21 @@ use scylla_proto::pipelines::v1 as pb;
 
 use super::filter;
 use crate::api::parse::{self, ToProto};
-use crate::features::identity::agents::{Features, Online, Registry};
+use crate::features::identity::runners::{Features, Online, Registry};
 
-/// Why a pending job with labels waits: no agent of its workspace with each label of the job is
+/// Why a pending job with labels waits: no runner of its workspace with each label of the job is
 /// online.
 const NO_AGENT_WITH_LABELS: &str = "NO_AGENT_WITH_LABELS";
 
-/// Why a pending job with a checkout waits: no agent of its workspace with the labels of the job
+/// Why a pending job with a checkout waits: no runner of its workspace with the labels of the job
 /// that gets the code is online.
 const NO_AGENT_WITH_CHECKOUT: &str = "NO_AGENT_WITH_CHECKOUT";
 
-/// Why a pending job with a container waits: no agent of its workspace with the labels of the job
+/// Why a pending job with a container waits: no runner of its workspace with the labels of the job
 /// and a container runtime, and with the checkout when the job needs it, is online.
 const NO_AGENT_WITH_CONTAINER: &str = "NO_AGENT_WITH_CONTAINER";
 
-/// Returns the proto of a job, with the reason why it waits for an agent and the online agents
+/// Returns the proto of a job, with the reason why it waits for a runner and the online runners
 /// that cannot get its code.
 pub(super) fn job_of(job: Job, registry: &Registry) -> pb::Job {
     let workspace = job.workspace_id;
@@ -39,19 +39,19 @@ pub(super) fn job_of(job: Job, registry: &Registry) -> pb::Job {
         proto.unfit_agents = registry
             .without_checkout(workspace)
             .into_iter()
-            .map(unfit_agent)
+            .map(unfit_runner)
             .collect();
     }
     proto
 }
 
-/// Returns why a pending job with no agent waits, when no online agent of its workspace has the
+/// Returns why a pending job with no runner waits, when no online runner of its workspace has the
 /// labels or a feature that it needs.
 fn waiting_reason(job: &Job, registry: &Registry) -> Option<&'static str> {
-    if job.status != JobStatus::Pending || job.agent_id.is_some() {
+    if job.status != JobStatus::Pending || job.runner_id.is_some() {
         return None;
     }
-    let labels = &job.agent_labels;
+    let labels = &job.runner_labels;
     let checkout = job.checkout.is_some();
     let containers = needs_container(&job.nodes);
     let only_checkout = Features {
@@ -75,17 +75,17 @@ fn waiting_reason(job: &Job, registry: &Registry) -> Option<&'static str> {
     }
 }
 
-/// Returns the proto of an online agent that cannot get the code of a job.
-fn unfit_agent((id, agent): (AppId, Online)) -> pb::UnfitAgent {
-    let reason = match agent.checkout_gap {
-        Some(Unfit::UpdateAgent) => pb::UnfitReason::UpdateAgent,
+/// Returns the proto of an online runner that cannot get the code of a job.
+fn unfit_runner((id, runner): (AppId, Online)) -> pb::UnfitAgent {
+    let reason = match runner.checkout_gap {
+        Some(Unfit::UpdateRunner) => pb::UnfitReason::UpdateAgent,
         Some(Unfit::InstallGit) => pb::UnfitReason::InstallGit,
         None => pb::UnfitReason::Unspecified,
     };
     pb::UnfitAgent {
         id: Some(id.to_proto()),
-        name: agent.name,
-        version: agent.version,
+        name: runner.name,
+        version: runner.version,
         reason: reason.into(),
     }
 }
@@ -110,7 +110,7 @@ impl ToProto<pb::Job> for Job {
                 .map(|one| run(one, &self.nodes))
                 .collect(),
             nodes: self.nodes.into_iter().map(ToProto::to_proto).collect(),
-            agent_id: self.agent_id.map(ToProto::to_proto),
+            agent_id: self.runner_id.map(ToProto::to_proto),
             error: self.error.unwrap_or_default(),
             created_at: Some(parse::timestamp(self.created_at)),
             started_at: self.started_at.map(parse::timestamp),
@@ -126,7 +126,7 @@ impl ToProto<pb::Job> for Job {
             waiting_reason: String::new(),
             unfit_agents: Vec::new(),
             origin: filter::origin(self.origin).into(),
-            agent_labels: self.agent_labels.texts(),
+            agent_labels: self.runner_labels.texts(),
             cancel_reason: self
                 .cancel_reason
                 .map(|reason| reason.code().to_owned())

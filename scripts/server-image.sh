@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the image of the server, ghcr.io/scylla-ops/scylla-ce, of a tag v*, for each platform of
-# PLATFORMS, and pushes it. .scylla/pipelines/server-image.yaml runs it on a Scylla agent.
+# PLATFORMS, and pushes it. .scylla/pipelines/server-image.yaml runs it on a Scylla runner.
 #
 # The tag: RELEASE_TAG, else SCYLLA_GIT_TAG (the tag of a tag event). With RELEASE_TAG, the code
 # comes from that tag, and the Dockerfile from the checkout: so the head of main can build the
@@ -66,7 +66,7 @@ case $version in
 esac
 echo "server-image: $tag ($sha) for $platforms, tags: $tags"
 
-# Sign in to the registry in a temporary Docker config, with the plugins of the agent.
+# Sign in to the registry in a temporary Docker config, with the plugins of the runner.
 plugins=${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins
 export DOCKER_CONFIG=$work/docker
 mkdir -p "$DOCKER_CONFIG"

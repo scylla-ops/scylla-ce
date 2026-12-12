@@ -1,4 +1,4 @@
-//! The tests of the checkout settings of an editor pipeline, and of the features of an agent.
+//! The tests of the checkout settings of an editor pipeline, and of the features of a runner.
 
 use std::time::Duration;
 
@@ -60,7 +60,7 @@ async fn a_pipeline_keeps_its_checkout_settings(pool: PgPool) {
     assert!(content.contains("enabled = false"), "{content}");
 }
 
-/// A job of a pipeline with the checkout off has no checkout, and an agent with no `checkout`
+/// A job of a pipeline with the checkout off has no checkout, and a runner with no `checkout`
 /// gets it. A job of a pipeline with settings gets them in its dispatch.
 #[sqlx::test(migrations = false)]
 async fn the_dispatch_follows_the_checkout_settings(pool: PgPool) {
@@ -78,7 +78,7 @@ async fn the_dispatch_follows_the_checkout_settings(pool: PgPool) {
         .unwrap();
 
     // when
-    let mut old = app.agent_with(off.owner, off.workspace, &[]).await;
+    let mut old = app.runner_with(off.owner, off.workspace, &[]).await;
     let plain = old.dispatch_in(Duration::from_secs(10)).await;
     let (full, _up) = app.first_dispatch(deep.owner, deep.workspace).await;
 
@@ -92,9 +92,9 @@ async fn the_dispatch_follows_the_checkout_settings(pool: PgPool) {
     );
 }
 
-/// The hello of an agent stores its features, with no empty and no double one.
+/// The hello of a runner stores its features, with no empty and no double one.
 #[sqlx::test(migrations = false)]
-async fn a_hello_stores_the_features_of_the_agent(pool: PgPool) {
+async fn a_hello_stores_the_features_of_the_runner(pool: PgPool) {
     // given
     let app = crate::app(pool).await;
     let owner = app.user().await;
@@ -102,8 +102,8 @@ async fn a_hello_stores_the_features_of_the_agent(pool: PgPool) {
     let features = ["checkout", " checkout ", "", "lfs"];
 
     // when
-    let agent = app.agent_with(owner, workspace, &features).await;
-    let read = app.get_app(owner, &agent.key.app).await.unwrap();
+    let runner = app.runner_with(owner, workspace, &features).await;
+    let read = app.get_app(owner, &runner.key.app).await.unwrap();
 
     // then
     let host = read.app.expect("an app").host.expect("a host");

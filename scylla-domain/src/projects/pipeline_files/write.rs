@@ -5,7 +5,7 @@ use serde::Serialize;
 use toml::ser::ValueSerializer;
 
 use super::document::{NodeFile, PipelineFile};
-use super::{AgentSettings, CheckoutSettings, FileFormat};
+use super::{CheckoutSettings, FileFormat, RunnerSettings};
 use crate::projects::git_rules::GitRules;
 
 /// The keys of a pipeline document before the nodes, for the TOML text.
@@ -22,9 +22,9 @@ struct Head {
     /// The checkout settings.
     #[serde(skip_serializing_if = "CheckoutSettings::is_default")]
     checkout: CheckoutSettings,
-    /// The agent settings.
-    #[serde(skip_serializing_if = "AgentSettings::is_default")]
-    agent: AgentSettings,
+    /// The runner settings.
+    #[serde(skip_serializing_if = "RunnerSettings::is_default")]
+    agent: RunnerSettings,
 }
 
 impl PipelineFile {

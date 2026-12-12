@@ -42,7 +42,7 @@ pub(super) fn spawn(ctx: IntegrationContext) -> JoinHandle<()> {
     tokio::spawn(task.in_current_span())
 }
 
-/// Deletes the deploy tokens of the jobs that ended, that no agent holds or that were deleted,
+/// Deletes the deploy tokens of the jobs that ended, that no runner holds or that were deleted,
 /// and the tokens that expired. A token that GitLab does not delete stays until its expiry.
 /// Returns the end of a limit of GitLab.
 async fn sweep(ctx: &IntegrationContext) -> Result<Option<OffsetDateTime>, Error> {

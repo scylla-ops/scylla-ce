@@ -1,5 +1,5 @@
 //! The SQL of the jobs: the `jobs`, `job_sources` and `job_logs` tables, the jobs that the
-//! agents hold, their busy slots, and the queue of each pipeline. Each function runs in the
+//! runners hold, their busy slots, and the queue of each pipeline. Each function runs in the
 //! transaction of the caller.
 
 pub(crate) mod approvals;

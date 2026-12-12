@@ -1,4 +1,4 @@
-//! The tests of the queue of each pipeline: the limit of the jobs that wait for an agent, the drop
+//! The tests of the queue of each pipeline: the limit of the jobs that wait for a runner, the drop
 //! of the oldest ones with their reason, and the setting of the limit.
 
 use scylla_domain::identity::actors::ActorId;
@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use tonic::Code;
 
 use super::pipeline_summaries::request;
-use super::runs::{agent, pipeline};
+use super::runs::{pipeline, runner};
 use crate::{app, assert_code};
 
 /// The reason of a job that the server dropped from a full queue.
@@ -96,7 +96,7 @@ async fn run_pipeline_drops_the_oldest_pending_job_at_the_limit(pool: PgPool) {
     assert_eq!(activity_rows(&app, "job.ended").await, 0);
 }
 
-/// A job that an agent took stays out of the count and never drops. A limit of 0 keeps each job
+/// A job that a runner took stays out of the count and never drops. A limit of 0 keeps each job
 /// that waits.
 #[sqlx::test(migrations = false)]
 async fn a_taken_job_and_a_limit_of_zero_drop_nothing(pool: PgPool) {
@@ -105,7 +105,7 @@ async fn a_taken_job_and_a_limit_of_zero_drop_nothing(pool: PgPool) {
     let admin = app.admin().await;
     app.set_pending_jobs_limit(admin, 1).await.unwrap();
     let (owner, workspace, _, pipeline) = pipeline(&app, vec![exec_node("build", &[])]).await;
-    let mut busy = agent(&app, owner, workspace, true, 1, "").await;
+    let mut busy = runner(&app, owner, workspace, true, 1, "").await;
     let taken = runs(&app, owner, &pipeline, 1).await;
     busy.dispatch().await;
 

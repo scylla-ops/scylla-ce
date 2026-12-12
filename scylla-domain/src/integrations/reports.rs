@@ -53,9 +53,9 @@ named! {
     pub enum ReportedStatus {
         /// The run from a fork waits for an approval.
         AwaitingApproval = "awaiting_approval",
-        /// The run waits for an agent.
+        /// The run waits for a runner.
         Pending = "pending",
-        /// The run is on an agent.
+        /// The run is on a runner.
         Running = "running",
         /// Each node completed or was skipped.
         Completed = "completed",
@@ -63,7 +63,7 @@ named! {
         Failed = "failed",
         /// A person cancelled or rejected the run.
         Cancelled = "cancelled",
-        /// The agent of the run went away.
+        /// The runner of the run went away.
         Orphaned = "orphaned",
         /// The pipeline file of the commit is not valid, so no node ran.
         InvalidFile = "invalid_file",

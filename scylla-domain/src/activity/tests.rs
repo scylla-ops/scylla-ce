@@ -60,7 +60,7 @@ fn the_kinds_of_a_subject_share_one_area() {
         ("secret", Area::Secrets),
         ("member", Area::Members),
         ("connection", Area::Integrations),
-        ("agent", Area::Agents),
+        ("agent", Area::Runners),
     ];
 
     // when

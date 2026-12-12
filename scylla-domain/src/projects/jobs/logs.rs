@@ -1,4 +1,4 @@
-//! The logs of a job: batches of lines of one node, as the agent sends them.
+//! The logs of a job: batches of lines of one node, as the runner sends them.
 
 use time::OffsetDateTime;
 
@@ -26,7 +26,7 @@ pub struct LogLine {
     pub stream: LogStream,
     /// The text, with no line break at its end.
     pub text: String,
-    /// The time when the agent read the line.
+    /// The time when the runner read the line.
     pub at: OffsetDateTime,
 }
 

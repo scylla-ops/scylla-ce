@@ -1,4 +1,4 @@
-//! The tests of the install scripts of the agent that the server serves.
+//! The tests of the install scripts of the runner that the server serves.
 
 use scylla_core::api::ServeOptions;
 use scylla_testkit::TestApp;
@@ -19,13 +19,13 @@ async fn get(app: &TestApp, path: &str) -> (u16, String, String) {
     (status, kind, response.text().await.unwrap())
 }
 
-/// Each script has the URL of the server, its version, its agent protocols and the folder of
+/// Each script has the URL of the server, its version, its runner protocols and the folder of
 /// the downloads, and no mark stays.
 #[sqlx::test(migrations = false)]
 async fn the_install_scripts_have_the_values_of_the_server(pool: PgPool) {
     // given
     let options = ServeOptions {
-        agent_downloads: "https://downloads.example.com/agent".to_owned(),
+        runner_downloads: "https://downloads.example.com/runner".to_owned(),
         ..ServeOptions::default()
     };
     let app = TestApp::spawn_with(pool, scylla_ce::edition(), options).await;
@@ -42,10 +42,10 @@ async fn the_install_scripts_have_the_values_of_the_server(pool: PgPool) {
     assert!(sh.starts_with("#!/bin/sh\n"));
     assert!(sh.contains(&format!("SCYLLA_URL='{url}'\n")));
     assert!(sh.contains(&format!("VERSION='{version}'\n")));
-    assert!(sh.contains("DEFAULT_DOWNLOADS='https://downloads.example.com/agent'\n"));
+    assert!(sh.contains("DEFAULT_DOWNLOADS='https://downloads.example.com/runner'\n"));
     assert!(ps1.contains(&format!("$ScyllaUrl = '{url}'")));
     assert!(ps1.contains(&format!("$Version = '{version}'")));
-    assert!(ps1.contains("$Downloads = 'https://downloads.example.com/agent'"));
+    assert!(ps1.contains("$Downloads = 'https://downloads.example.com/runner'"));
     assert!(!sh.contains("@SCYLLA_") && !ps1.contains("@SCYLLA_"));
     assert!(!sh.contains("@DOWNLOADS") && !ps1.contains("@DOWNLOADS"));
     assert!(
@@ -102,7 +102,7 @@ async fn the_install_scripts_take_the_flags_of_the_commands(pool: PgPool) {
     }
 }
 
-/// With no administrator, the Windows script installs the agent for its user, and a task of the
+/// With no administrator, the Windows script installs the runner for its user, and a task of the
 /// user starts it at each sign-in with no window.
 #[sqlx::test(migrations = false)]
 async fn the_windows_script_installs_for_the_user_with_no_administrator(pool: PgPool) {

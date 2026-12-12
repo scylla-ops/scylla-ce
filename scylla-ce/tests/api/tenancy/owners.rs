@@ -151,7 +151,7 @@ async fn revoke_owner_keeps_the_last_owner(pool: PgPool) {
     assert!(app.can(bob, Workspace::MANAGE_OWNERS.on(workspace)).await);
 }
 
-/// Only a user holds the role: an unknown actor gives `NOT_FOUND`, an agent `INVALID_ARGUMENT`, and
+/// Only a user holds the role: an unknown actor gives `NOT_FOUND`, a runner `INVALID_ARGUMENT`, and
 /// a value that is not an id `INVALID_ARGUMENT`. The role is not a role of a project.
 #[sqlx::test(migrations = false)]
 async fn grant_owner_needs_a_user_on_a_workspace(pool: PgPool) {
@@ -159,14 +159,14 @@ async fn grant_owner_needs_a_user_on_a_workspace(pool: PgPool) {
     let app = app(pool).await;
     let owner = app.user().await;
     let workspace = app.workspace_of(owner).await;
-    let agent = app.app_in(owner, workspace, true).await.0.actor();
+    let runner = app.app_in(owner, workspace, true).await.0.actor();
     let project = app.create_project(owner, "alpha").await.unwrap();
     let id = workspace.to_string();
     let role = Role::owner_of(&id);
 
     // when
     let unknown = app.grant_role(owner, role, UNKNOWN_ID).await;
-    let agent_owner = app.grant_role(owner, role, &agent.to_string()).await;
+    let runner_owner = app.grant_role(owner, role, &runner.to_string()).await;
     let not_an_id = app.grant_role(owner, role, "nope").await;
     let on_project = app
         .grant_role(
@@ -178,7 +178,7 @@ async fn grant_owner_needs_a_user_on_a_workspace(pool: PgPool) {
 
     // then
     assert_code(unknown, Code::NotFound);
-    assert_invalid_field(&agent_owner.unwrap_err(), "role");
+    assert_invalid_field(&runner_owner.unwrap_err(), "role");
     assert_invalid_field(&not_an_id.unwrap_err(), "actor_id");
     assert_invalid_field(&on_project.unwrap_err(), "role");
     assert_eq!(app.owner_count(workspace).await, 1);

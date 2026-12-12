@@ -2,16 +2,12 @@
 //! avatar, the mails and their outbox, the deletion of an account, the instance admins and their
 //! console, sessions, sign-in with an identity provider and the import of its photo, tokens, the
 //! Apps, their labels, their icons, their creators, their keys, their API tokens with their limits
-//! and their CI identities, the personal tokens and their switches, the streams of the agents, the
+//! and their CI identities, the personal tokens and their switches, the streams of the runners, the
 //! samples of their machines and their install scripts, the state of a user, the export of its
 //! data, its acceptances of the terms with their proof after a deletion, and the hooks of a user.
 
 pub(crate) mod accounts;
 mod admins;
-mod agent_metrics;
-mod agent_protocol;
-mod agent_samples;
-mod agents;
 mod app_creators;
 mod app_icons;
 mod app_labels;
@@ -35,6 +31,10 @@ mod oidc;
 mod personal_tokens;
 mod profile;
 mod provider_pictures;
+mod runner_metrics;
+mod runner_protocol;
+mod runner_samples;
+mod runners;
 mod sessions;
 mod sign_in;
 mod sign_in_errors;

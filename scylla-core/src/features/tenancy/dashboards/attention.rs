@@ -11,11 +11,11 @@ use scylla_extension::Tx;
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 
-use super::store::{agents, fires, jobs};
+use super::store::{fires, jobs, runners};
 use crate::Error;
 
 /// Returns one page of the open items of a query at the time `now`, with their counts. The
-/// agents of `connected` have an open stream.
+/// runners of `connected` have an open stream.
 pub(super) async fn list(
     pool: &PgPool,
     mut query: AttentionQuery,
@@ -56,9 +56,9 @@ pub(super) async fn list(
         items.extend(jobs::approvals(&mut tx, &query).await?);
         cleared.push(jobs::approvals_cleared(&mut tx, &query, from).await?);
     }
-    if query.asks(AttentionKind::AgentOffline) {
+    if query.asks(AttentionKind::RunnerOffline) {
         let before = now - OFFLINE_AFTER;
-        items.extend(agents::offline(&mut tx, workspace, connected, before).await?);
+        items.extend(runners::offline(&mut tx, workspace, connected, before).await?);
     }
 
     // Keep one page, then find the node of each job of the page.

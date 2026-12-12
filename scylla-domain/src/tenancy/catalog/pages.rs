@@ -163,12 +163,12 @@ const PAGES: &[Page] = &[
         ],
     },
     Page {
-        name: "the activity of the agents",
+        name: "the activity of the runners",
         opens: Route::of(AppHolder::LIST_AGENT_STATS),
         needs: &[Route::of(AppHolder::LIST_APPS)],
     },
     Page {
-        name: "a new app or agent",
+        name: "a new app or runner",
         opens: Route::of(AppHolder::CREATE_APP),
         needs: &[
             Route::of(AppHolder::LIST_APPS),

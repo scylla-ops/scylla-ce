@@ -1,6 +1,6 @@
 //! The SQL of the `pipelines` table.
 
-use scylla_domain::identity::agents::AgentLabels;
+use scylla_domain::identity::runners::RunnerLabels;
 use scylla_domain::projects::pipelines::{
     NewPipeline, Pipeline, PipelineChange, PipelineId, PipelineName, PipelineScope,
 };
@@ -39,7 +39,7 @@ pub(crate) async fn insert(tx: &mut Tx<'_>, new: &NewPipeline) -> Result<Option<
         json::nodes(new.nodes.as_slice()),
         serde_json::to_value(&new.checkout).ok(),
         links::json(&new.fragment_links),
-        &new.agent_labels.texts(),
+        &new.runner_labels.texts(),
     )
     .fetch_optional(&mut **tx)
     .await?;
@@ -160,7 +160,7 @@ pub(crate) async fn update(
     free_key: bool,
 ) -> Result<Changed, Error> {
     // Change the row of this version.
-    let labels = change.agent_labels.as_ref().map(AgentLabels::texts);
+    let labels = change.runner_labels.as_ref().map(RunnerLabels::texts);
     let changed = sqlx::query_scalar!(
         "UPDATE pipelines
          SET name = coalesce($3, name), nodes = coalesce($4, nodes),

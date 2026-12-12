@@ -1,4 +1,4 @@
-//! The jobs: one run of a pipeline on an agent, with a snapshot of its nodes and the state of
+//! The jobs: one run of a pipeline on a runner, with a snapshot of its nodes and the state of
 //! each node.
 
 mod cancel;
@@ -24,12 +24,12 @@ pub use logs::{LogBatch, LogBatchId, LogLine, LogStream};
 pub use origin::JobOrigin;
 pub use start::{RerunOrigin, StartJob, INVALID_FILE};
 pub use state::{JobEvent, NodeRun};
-pub use stats::{AgentStats, DayOutcomes, Outcomes, StatsPeriod, MAX_STATS_DAYS, STATS_DAYS};
+pub use stats::{DayOutcomes, Outcomes, RunnerStats, StatsPeriod, MAX_STATS_DAYS, STATS_DAYS};
 use time::OffsetDateTime;
 
 use crate::identity::actors::ActorId;
-use crate::identity::agents::AgentLabels;
 use crate::identity::apps::AppId;
+use crate::identity::runners::RunnerLabels;
 use crate::integrations::sources::JobSource;
 use crate::projects::pipeline_files::{CheckoutSettings, FileError};
 use crate::projects::pipelines::{Node, PipelineId, PortName, Runtime, Step};
@@ -49,12 +49,12 @@ pub const MAX_ERROR: usize = 4096;
 /// The state of a job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JobStatus {
-    /// A job from a fork waits for an editor of the project to approve or reject it. No agent
+    /// A job from a fork waits for an editor of the project to approve or reject it. No runner
     /// gets it.
     AwaitingApproval,
-    /// The job waits for an agent, or for the start of its agent.
+    /// The job waits for a runner, or for the start of its runner.
     Pending,
-    /// The agent runs the job.
+    /// The runner runs the job.
     Running,
     /// Each node completed or was skipped.
     Completed,
@@ -62,7 +62,7 @@ pub enum JobStatus {
     Failed,
     /// A person cancelled the job, or the server dropped it from a full queue.
     Cancelled,
-    /// The agent of the running job went away.
+    /// The runner of the running job went away.
     Orphaned,
 }
 
@@ -176,15 +176,15 @@ pub struct Job {
     pub nodes: Vec<Node>,
     /// The state of each node, in the order of the nodes.
     pub runs: Vec<NodeRun>,
-    /// The agent of the job, once the server placed it.
-    pub agent_id: Option<AppId>,
+    /// The runner of the job, once the server placed it.
+    pub runner_id: Option<AppId>,
     /// The error of a failed job.
     pub error: Option<String>,
     /// The version: one more at each change.
     pub version: i64,
     /// The creation time.
     pub created_at: OffsetDateTime,
-    /// The start on the agent.
+    /// The start on the runner.
     pub started_at: Option<OffsetDateTime>,
     /// The end.
     pub finished_at: Option<OffsetDateTime>,
@@ -198,8 +198,8 @@ pub struct Job {
     pub file_errors: Vec<FileError>,
     /// The checkout of the code before the first node, or `None` for a job with no checkout.
     pub checkout: Option<CheckoutRun>,
-    /// The labels that the agent of the job must have, from its pipeline at the creation.
-    pub agent_labels: AgentLabels,
+    /// The labels that the runner of the job must have, from its pipeline at the creation.
+    pub runner_labels: RunnerLabels,
     /// Why the server cancelled the job, or `None` for another job.
     pub cancel_reason: Option<CancelReason>,
 }
@@ -225,7 +225,7 @@ pub struct NewJob {
     pub nodes: Vec<Node>,
     /// The commit and the event of the job.
     pub source: Option<JobSource>,
-    /// `true` for a job that waits for an approval before an agent gets it.
+    /// `true` for a job that waits for an approval before a runner gets it.
     pub awaiting: bool,
     /// The pipeline file of a job of a file pipeline.
     pub pipeline_file: Option<PipelineFileRef>,
@@ -233,8 +233,8 @@ pub struct NewJob {
     pub file_errors: Vec<FileError>,
     /// The checkout of the code before the first node, or `None` for a job with no checkout.
     pub checkout: Option<CheckoutSettings>,
-    /// The labels that the agent of the job must have.
-    pub agent_labels: AgentLabels,
+    /// The labels that the runner of the job must have.
+    pub runner_labels: RunnerLabels,
 }
 
 impl NewJob {
@@ -251,10 +251,10 @@ impl NewJob {
     }
 }
 
-/// The jobs that an agent may take.
+/// The jobs that a runner may take.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum RunScope {
-    /// No job: the agent has no role `runner`.
+    /// No job: the runner has no role `runner`.
     #[default]
     Nothing,
     /// The jobs of each project of its workspace.
@@ -263,7 +263,7 @@ pub enum RunScope {
     Projects(Vec<ProjectId>),
 }
 
-/// Returns `true` if one of the nodes runs in a container: only an agent with a container runtime
+/// Returns `true` if one of the nodes runs in a container: only a runner with a container runtime
 /// gets the job.
 pub fn needs_container(nodes: &[Node]) -> bool {
     nodes
@@ -272,7 +272,7 @@ pub fn needs_container(nodes: &[Node]) -> bool {
 }
 
 /// Returns `true` if one of the nodes is a switch or a merge, or has an `error` need: only an
-/// agent that runs the conditional nodes gets the job.
+/// runner that runs the conditional nodes gets the job.
 pub fn needs_conditions(nodes: &[Node]) -> bool {
     nodes.iter().any(|node| {
         matches!(node.step, Step::Switch(_) | Step::Merge)

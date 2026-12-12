@@ -1,4 +1,4 @@
-//! The job stats of the agents: the ends of their jobs on each day of a period, and their
+//! The job stats of the runners: the ends of their jobs on each day of a period, and their
 //! durations.
 
 use time::{Duration, OffsetDateTime, Time, UtcOffset};
@@ -21,7 +21,7 @@ pub struct Outcomes {
     pub failed: u32,
     /// The jobs that a user cancelled.
     pub cancelled: u32,
-    /// The jobs that ended because their agent went away or was disabled.
+    /// The jobs that ended because their runner went away or was disabled.
     pub orphaned: u32,
 }
 
@@ -34,12 +34,12 @@ pub struct DayOutcomes {
     pub outcomes: Outcomes,
 }
 
-/// The job stats of an agent for the days of a `StatsPeriod`. A job counts on the day of its
+/// The job stats of a runner for the days of a `StatsPeriod`. A job counts on the day of its
 /// creation, and only when it ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AgentStats {
-    /// The agent.
-    pub agent_id: AppId,
+pub struct RunnerStats {
+    /// The runner.
+    pub runner_id: AppId,
     /// The jobs of all the days.
     pub outcomes: Outcomes,
     /// The median time from the start to the end of the jobs that started and ended.
@@ -69,7 +69,7 @@ impl StatsPeriod {
         }
     }
 
-    /// Returns the period of a request on an agent created at `joined`. The last day is today
+    /// Returns the period of a request on a runner created at `joined`. The last day is today
     /// when it is not set or later. The first day is `STATS_DAYS - 1` days before the last day
     /// when it is not set. A first day that is set moves to the day of `joined` if it is earlier.
     /// The period keeps at most `MAX_STATS_DAYS` days. Refuses a period that ends before it
@@ -175,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn a_request_starts_at_the_creation_of_the_agent_and_ends_today() {
+    fn a_request_starts_at_the_creation_of_the_runner_and_ends_today() {
         let now = at(2026, Month::November, 9, 10, 0);
         let joined = at(2026, Month::July, 14, 15, 0);
         let first = day(Month::January, 1);

@@ -8,7 +8,7 @@ members = [
     "scylla-core",
     "scylla-testkit",
     "scylla-ce",
-    "scylla-agent",
+    "scylla-runner",
 ]
 
 [workspace.package]
@@ -25,7 +25,7 @@ unsafe_code = "forbid"
 missing_docs_in_private_items = "deny"
 
 [workspace.dependencies]
-scylla-agent = { path = "scylla-agent" }
+scylla-runner = { path = "scylla-runner" }
 scylla-ce = { path = "scylla-ce" }
 scylla-core = { path = "scylla-core" }
 scylla-domain = { path = "scylla-domain" }

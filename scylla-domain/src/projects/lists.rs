@@ -71,7 +71,7 @@ pub enum ProjectHealth {
     Failed,
     /// Only the projects with a job that runs.
     Running,
-    /// Only the projects with a job that waits for an agent or for an approval.
+    /// Only the projects with a job that waits for a runner or for an approval.
     Pending,
 }
 
@@ -116,7 +116,7 @@ pub struct ListedProject {
     pub failing: u32,
     /// `true` when a job of the project runs.
     pub running: bool,
-    /// `true` when a job of the project waits for an agent or for an approval.
+    /// `true` when a job of the project waits for a runner or for an approval.
     pub pending: bool,
     /// The creation time of the newest job of the project.
     pub last_job_at: Option<OffsetDateTime>,
@@ -214,7 +214,7 @@ pub struct ProjectCounts {
     pub running: u32,
     /// The number of pipelines of these projects.
     pub pipelines: u32,
-    /// The number of projects with a job that waits for an agent or for an approval.
+    /// The number of projects with a job that waits for a runner or for an approval.
     pub pending: u32,
 }
 

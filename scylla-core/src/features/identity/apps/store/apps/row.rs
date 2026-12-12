@@ -1,8 +1,8 @@
 //! The row of the `apps` table, and the App that it makes.
 
 use scylla_domain::identity::actors::ActorId;
-use scylla_domain::identity::agents::AgentLabels;
 use scylla_domain::identity::apps::{App, AppId, Host};
+use scylla_domain::identity::runners::RunnerLabels;
 use scylla_domain::platform::images::{GlyphAvatar, Icon, ImageId};
 use scylla_domain::tenancy::workspaces::WorkspaceId;
 use time::OffsetDateTime;
@@ -15,7 +15,7 @@ pub(super) struct Row {
     pub(super) workspace_id: uuid::Uuid,
     /// The display name.
     pub(super) name: String,
-    /// `true` for an agent.
+    /// `true` for a runner.
     pub(super) runner: bool,
     /// The author.
     pub(super) created_by: uuid::Uuid,
@@ -23,7 +23,7 @@ pub(super) struct Row {
     pub(super) created_at: OffsetDateTime,
     /// The last seen time.
     pub(super) last_seen_at: Option<OffsetDateTime>,
-    /// The version of the agent.
+    /// The version of the runner.
     pub(super) version: Option<String>,
     /// The operating system.
     pub(super) os: Option<String>,
@@ -39,13 +39,13 @@ pub(super) struct Row {
     pub(super) capacity: i32,
     /// The container runtime.
     pub(super) container_runtime: Option<String>,
-    /// The features of the agent.
+    /// The features of the runner.
     pub(super) features: Vec<String>,
-    /// The protocol of the agent.
+    /// The protocol of the runner.
     pub(super) protocol: i32,
-    /// The commit of the build of the agent.
+    /// The commit of the build of the runner.
     pub(super) build: Option<String>,
-    /// The start of the process of the agent.
+    /// The start of the process of the runner.
     pub(super) started_at: Option<OffsetDateTime>,
     /// The time of the disable.
     pub(super) disabled_at: Option<OffsetDateTime>,
@@ -88,7 +88,7 @@ impl Row {
             last_seen_at: self.last_seen_at,
             host,
             disabled_at: self.disabled_at,
-            labels: AgentLabels::of_checked(self.labels),
+            labels: RunnerLabels::of_checked(self.labels),
             icon: Icon::of_columns(
                 self.icon_name,
                 self.icon_color,

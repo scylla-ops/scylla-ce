@@ -4,7 +4,7 @@ use time::{Duration, OffsetDateTime};
 
 use super::{
     AttentionCursor, AttentionItem, AttentionKind, AttentionList, AttentionQuery, AttentionReach,
-    ItemAgent, ItemNode, Reach, Subject,
+    ItemNode, ItemRunner, Reach, Subject,
 };
 use crate::identity::apps::AppId;
 use crate::projects::jobs::{JobStatus, NodeRun, NodeStatus};
@@ -17,7 +17,7 @@ fn start() -> OffsetDateTime {
     OffsetDateTime::from_unix_timestamp(1_793_577_600).unwrap()
 }
 
-/// Makes an item of an agent of a kind, `minutes` after the start.
+/// Makes an item of a runner of a kind, `minutes` after the start.
 fn item(kind: AttentionKind, minutes: i64) -> AttentionItem {
     let at = start() + Duration::minutes(minutes);
     AttentionItem {
@@ -26,7 +26,7 @@ fn item(kind: AttentionKind, minutes: i64) -> AttentionItem {
         count: 1,
         is_new: false,
         place: None,
-        subject: Subject::Agent(ItemAgent {
+        subject: Subject::Runner(ItemRunner {
             id: AppId::generate(),
             name: "runner".to_owned(),
             last_seen_at: at,
@@ -49,7 +49,7 @@ fn query(size: i32) -> AttentionQuery {
             jobs: Reach::Workspace,
             fires: Reach::Workspace,
             approvals: Reach::Workspace,
-            agents: Reach::Workspace,
+            runners: Reach::Workspace,
         },
     }
 }
@@ -86,7 +86,7 @@ fn a_page_sorts_marks_and_counts_the_items() {
     // given
     let items = vec![
         item(AttentionKind::JobFailed, 10),
-        item(AttentionKind::AgentOffline, 50),
+        item(AttentionKind::RunnerOffline, 50),
         item(AttentionKind::JobFailed, 40),
     ];
 
@@ -139,7 +139,7 @@ fn a_key_gives_the_next_page() {
 }
 
 /// A kind that the caller does not read is not in the counts, and a filter of projects asks for
-/// no agent.
+/// no runner.
 #[test]
 fn the_counts_hold_the_kinds_that_the_caller_reads() {
     // given
@@ -157,13 +157,13 @@ fn the_counts_hold_the_kinds_that_the_caller_reads() {
     use AttentionKind::*;
     assert_eq!(
         kinds,
-        [JobFailed, JobOrphaned, AgentOffline, ApprovalWaiting]
+        [JobFailed, JobOrphaned, RunnerOffline, ApprovalWaiting]
     );
     assert_eq!(in_projects, [JobFailed, JobOrphaned, ApprovalWaiting]);
 }
 
 /// The node of a failed job is the node that failed. The node of an orphaned job is the node
-/// that ran when the agent went away.
+/// that ran when the runner went away.
 #[test]
 fn the_node_of_a_job_is_the_node_that_stopped_it() {
     // given

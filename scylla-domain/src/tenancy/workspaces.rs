@@ -1,4 +1,4 @@
-//! The workspaces: the top-level containers. Each project and each agent is in one workspace.
+//! The workspaces: the top-level containers. Each project and each runner is in one workspace.
 
 pub mod lists;
 

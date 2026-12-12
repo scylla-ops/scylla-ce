@@ -13,7 +13,7 @@ impl Plugin for Capabilities {
             routes.add_service(grpc::server(
                 ctx.edition_name(),
                 ctx.capabilities(),
-                ctx.agent_image().to_owned(),
+                ctx.runner_image().to_owned(),
             ));
         })
     }

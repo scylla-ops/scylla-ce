@@ -3,7 +3,7 @@
 //! that sends the end of the run.
 
 use scylla_proto::integrations::v1::{ConnectionState, ReportState};
-use scylla_testkit::{text, wait_for_requests, FakeProvider, RunAgent, TestApp};
+use scylla_testkit::{text, wait_for_requests, FakeProvider, RunRunner, TestApp};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
@@ -40,11 +40,11 @@ async fn running(
     app: &TestApp,
     fake: &FakeProvider,
     linked: &Linked,
-    agent: &mut RunAgent,
+    runner: &mut RunRunner,
 ) -> String {
     let job = run_on_main(app, linked).await;
     wait_for_requests(fake, "POST", CHECK_RUNS, 1).await;
-    let started = agent.start_next_job().await;
+    let started = runner.start_next_job().await;
     assert_eq!(started, job);
     app.wait_for_sent_state(linked.owner, &job, "in_progress")
         .await;
@@ -76,11 +76,11 @@ async fn retry_job_report_sends_the_end_of_the_run_after_a_new_install(pool: PgP
     let linked = linked(&app).await;
     let link = app.get_repository_link(linked.owner, &linked.project).await;
     let connection = text(&link.unwrap().expect("a link").connection_id).to_owned();
-    let mut agent = app.run_agent(linked.owner, linked.workspace).await;
-    let job = running(&app, &fake, &linked, &mut agent).await;
+    let mut runner = app.run_runner(linked.owner, linked.workspace).await;
+    let job = running(&app, &fake, &linked, &mut runner).await;
 
     // when
-    agent.pass_job(&job, &["build", "test"]).await;
+    runner.pass_job(&job, &["build", "test"]).await;
     let refused = app
         .wait_for_report(linked.owner, &job, ReportState::NotSent)
         .await;
@@ -134,12 +134,12 @@ async fn a_run_that_ends_while_the_app_is_uninstalled_keeps_its_final_state(pool
     let fake = FakeProvider::start().await;
     let app = app_with(pool, &fake).await;
     let linked = linked(&app).await;
-    let mut agent = app.run_agent(linked.owner, linked.workspace).await;
-    let job = running(&app, &fake, &linked, &mut agent).await;
+    let mut runner = app.run_runner(linked.owner, linked.workspace).await;
+    let job = running(&app, &fake, &linked, &mut runner).await;
     post_github(&app, "installation", "d-1", &uninstalled()).await;
 
     // when
-    agent.pass_job(&job, &["build", "test"]).await;
+    runner.pass_job(&job, &["build", "test"]).await;
     let stopped = app
         .wait_for_report(linked.owner, &job, ReportState::NotSent)
         .await;

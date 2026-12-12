@@ -13,7 +13,7 @@ use crate::{app, assert_code};
 fn create_in(workspace: WorkspaceId) -> CreateProjectRequest {
     CreateProjectRequest {
         workspace_id: Some(id(workspace.to_string())),
-        name: "by agent".to_owned(),
+        name: "by runner".to_owned(),
         description: String::new(),
     }
 }
@@ -41,9 +41,9 @@ async fn a_role_in_a_workspace_goes_down_to_its_projects(pool: PgPool) {
     assert_eq!(listed, ["before", "after"]);
 }
 
-/// An agent acts with the role that an admin gives it, and only in its workspace.
+/// A runner acts with the role that an admin gives it, and only in its workspace.
 #[sqlx::test(migrations = false)]
-async fn an_agent_acts_with_its_role(pool: PgPool) {
+async fn a_runner_acts_with_its_role(pool: PgPool) {
     // given
     let app = app(pool).await;
     let owner = app.user().await;
@@ -51,14 +51,14 @@ async fn an_agent_acts_with_its_role(pool: PgPool) {
     let workspace = app.workspace_of(owner).await;
     let elsewhere = app.workspace_of(other).await;
     let (key, token) = app.app_in(owner, workspace, true).await;
-    let agent = key.actor();
+    let runner = key.actor();
     let mut client = app.projects.clone();
 
     // when
     let without_role = client
         .create_project(with_token(&token, create_in(workspace)))
         .await;
-    app.grant(&[Workspace::MEMBER.of(workspace, agent)]).await;
+    app.grant(&[Workspace::MEMBER.of(workspace, runner)]).await;
     let with_role = client
         .create_project(with_token(&token, create_in(workspace)))
         .await;

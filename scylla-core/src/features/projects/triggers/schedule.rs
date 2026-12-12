@@ -187,7 +187,7 @@ pub(crate) fn spawn(vcs: IntegrationContext) -> JoinHandle<()> {
 /// records one row for the missed times of a trigger. A trigger of an archived pipeline, or of a
 /// file pipeline whose file left the default branch, gets its next time and does not fire. A file
 /// pipeline runs its file at the head of the default branch. A time of a trigger whose job still
-/// waits for an agent makes no job: the history records it as skipped.
+/// waits for a runner makes no job: the history records it as skipped.
 pub(crate) async fn tick(vcs: &IntegrationContext) -> Result<usize, Error> {
     // Take the due triggers, move each to its next time, and record the times that it missed.
     let now = OffsetDateTime::now_utc();

@@ -1,10 +1,10 @@
-//! The checkout settings of a pipeline: how the agent fetches the commit of a run before the
+//! The checkout settings of a pipeline: how the runner fetches the commit of a run before the
 //! first node.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// How the agent fetches the commit of a run before the first node. Only a run with a commit
+/// How the runner fetches the commit of a run before the first node. Only a run with a commit
 /// has a checkout.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

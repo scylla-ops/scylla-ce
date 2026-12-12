@@ -2,7 +2,7 @@
 //! of its workspace, and the record of the result on the trigger, in the history of its fires
 //! and, for a failure, in the activity feed. A file pipeline runs its file at the head of the
 //! default branch, and a Git trigger runs its pipeline on that head. A delivery of a webhook that
-//! its conditions skip, and a time of a schedule while a job of the trigger waits for an agent,
+//! its conditions skip, and a time of a schedule while a job of the trigger waits for a runner,
 //! make no job: only their record.
 
 use scylla_domain::identity::actors::{Actor, ActorId};
@@ -80,7 +80,7 @@ pub(crate) async fn by_id(
 /// The reason of a time of a schedule that a job of the trigger skips.
 pub(crate) const STILL_WAITS: &str = "A run of this trigger still waits for an agent";
 
-/// Fires a trigger at a time of its schedule. While a job of the trigger waits for an agent, the
+/// Fires a trigger at a time of its schedule. While a job of the trigger waits for a runner, the
 /// time makes no job: the history records it as skipped. Returns the job, or `None` for a skip.
 pub(crate) async fn scheduled(
     vcs: &IntegrationContext,

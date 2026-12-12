@@ -1,4 +1,4 @@
-//! An open item and what it is about: a job, a fire of a trigger or an agent.
+//! An open item and what it is about: a job, a fire of a trigger or a runner.
 
 use time::OffsetDateTime;
 
@@ -10,7 +10,7 @@ use crate::projects::triggers::{FireId, FireSource, TriggerId};
 use crate::projects::ProjectId;
 use crate::Id;
 
-/// The id of an open item: the bits of the id of its job, of its fire or of its agent.
+/// The id of an open item: the bits of the id of its job, of its fire or of its runner.
 pub type AttentionItemId = Id<AttentionItem>;
 
 /// An open item that needs a person.
@@ -19,13 +19,13 @@ pub struct AttentionItem {
     /// The kind.
     pub kind: AttentionKind,
     /// The time of the item: the end of a job, the creation of a job that waits, the due time of
-    /// a fire, or the last seen time of an agent.
+    /// a fire, or the last seen time of a runner.
     pub at: OffsetDateTime,
     /// The open items of the same subject and kind that this item stands for, with it.
     pub count: u32,
     /// `true` when the item is after the last visit. The page sets it.
     pub is_new: bool,
-    /// The project and the pipeline, or `None` for an agent.
+    /// The project and the pipeline, or `None` for a runner.
     pub place: Option<Place>,
     /// What the item is about.
     pub subject: Subject,
@@ -37,7 +37,7 @@ impl AttentionItem {
         match &self.subject {
             Subject::Job(job) => job.id.retype(),
             Subject::Fire(fire) => fire.id.retype(),
-            Subject::Agent(agent) => agent.id.retype(),
+            Subject::Runner(runner) => runner.id.retype(),
         }
     }
 }
@@ -58,12 +58,12 @@ pub struct Place {
 /// What an item is about.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Subject {
-    /// A job that failed, that lost its agent, or that waits for an approval.
+    /// A job that failed, that lost its runner, or that waits for an approval.
     Job(ItemJob),
     /// A fire that failed, or a cron time that the server missed.
     Fire(ItemFire),
-    /// An agent that is not connected.
-    Agent(ItemAgent),
+    /// A runner that is not connected.
+    Runner(ItemRunner),
 }
 
 /// The job of an item.
@@ -77,9 +77,9 @@ pub struct ItemJob {
     pub error: Option<String>,
     /// The branch of the commit of the job.
     pub branch: Option<String>,
-    /// The agent of the job and its display name.
-    pub agent: Option<(AppId, String)>,
-    /// The node that failed, or that ran when the agent went away. The server sets it for the
+    /// The runner of the job and its display name.
+    pub runner: Option<(AppId, String)>,
+    /// The node that failed, or that ran when the runner went away. The server sets it for the
     /// jobs of one page.
     pub node: Option<ItemNode>,
 }
@@ -101,7 +101,7 @@ pub struct ItemNode {
 
 impl ItemNode {
     /// Finds the node of a job: the first node that failed, else for an orphaned job the first
-    /// node that ran when the agent went away. `None` when no node fits.
+    /// node that ran when the runner went away. `None` when no node fits.
     pub fn of(status: JobStatus, nodes: &[Node], runs: &[NodeRun]) -> Option<Self> {
         let failed = runs.iter().find(|run| run.status == NodeStatus::Failed);
         let stopped = || {
@@ -140,13 +140,13 @@ pub struct ItemFire {
     pub error: Option<String>,
 }
 
-/// The agent of an item.
+/// The runner of an item.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ItemAgent {
-    /// The id of the agent.
+pub struct ItemRunner {
+    /// The id of the runner.
     pub id: AppId,
-    /// The display name of the agent.
+    /// The display name of the runner.
     pub name: String,
-    /// The last time when the server saw the agent.
+    /// The last time when the server saw the runner.
     pub last_seen_at: OffsetDateTime,
 }

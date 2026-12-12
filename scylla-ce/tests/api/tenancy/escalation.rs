@@ -94,15 +94,15 @@ async fn an_invitation_refuses_a_role_above_the_caller(pool: PgPool) {
     assert!(by_owner.is_ok(), "{by_owner:?}");
 }
 
-/// No person holds the permissions of a machine, so a Workspace admin gives the role of an agent.
+/// No person holds the permissions of a machine, so a Workspace admin gives the role of a runner.
 #[sqlx::test(migrations = false)]
-async fn an_admin_gives_the_role_of_an_agent(pool: PgPool) {
+async fn an_admin_gives_the_role_of_a_runner(pool: PgPool) {
     // given
     let app = app(pool).await;
     let (owner, admin) = (app.user().await, app.user().await);
     let id = app.workspace_of(owner).await;
     let workspace = id.to_string();
-    let agent = app.app_in(owner, id, false).await.0.actor();
+    let runner = app.app_in(owner, id, false).await.0.actor();
     app.grant_role(
         owner,
         Role::on("workspace", &workspace, "admin"),
@@ -116,7 +116,7 @@ async fn an_admin_gives_the_role_of_an_agent(pool: PgPool) {
         .grant_role(
             admin,
             Role::on("workspace", &workspace, "runner"),
-            &agent.to_string(),
+            &runner.to_string(),
         )
         .await;
 

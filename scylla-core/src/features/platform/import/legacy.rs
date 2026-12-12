@@ -31,7 +31,7 @@ pub(super) struct OldGrant {
     pub(super) principal_id: String,
     /// The key of a built-in role, for example `organization-admin`.
     pub(super) role_key: Option<String>,
-    /// `admin`, `member` or `agent`.
+    /// `admin`, `member` or `runner`.
     pub(super) role_kind: String,
     /// `system`, `organization` or `project`.
     pub(super) scope_kind: String,

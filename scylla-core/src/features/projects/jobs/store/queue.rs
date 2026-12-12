@@ -1,4 +1,4 @@
-//! The SQL of the queue of each pipeline: the jobs that wait for an agent past the limit, the
+//! The SQL of the queue of each pipeline: the jobs that wait for a runner past the limit, the
 //! pipelines over the limit, and the dropped jobs that the server deletes.
 
 use scylla_domain::projects::jobs::JobId;
@@ -19,7 +19,7 @@ pub(crate) async fn lock(tx: &mut Tx<'_>, pipeline: PipelineId) -> Result<(), sq
     Ok(())
 }
 
-/// Locks and returns at most `batch` jobs of a pipeline that wait for an agent, past the newest
+/// Locks and returns at most `batch` jobs of a pipeline that wait for a runner, past the newest
 /// `limit` ones, oldest first. A job that another transaction holds (a claim) is skipped.
 pub(crate) async fn past_limit(
     tx: &mut Tx<'_>,
@@ -44,7 +44,7 @@ pub(crate) async fn past_limit(
     Ok(ids.into_iter().map(JobId::from_db).collect())
 }
 
-/// Returns at most `count` pipelines with more than `limit` jobs that wait for an agent.
+/// Returns at most `count` pipelines with more than `limit` jobs that wait for a runner.
 pub(crate) async fn over_limit(
     tx: &mut Tx<'_>,
     limit: u32,
@@ -63,7 +63,7 @@ pub(crate) async fn over_limit(
     Ok(ids.into_iter().map(PipelineId::from_db).collect())
 }
 
-/// Returns `true` when a job of a trigger waits for an agent.
+/// Returns `true` when a job of a trigger waits for a runner.
 pub(crate) async fn trigger_waits(
     tx: &mut Tx<'_>,
     trigger: TriggerId,

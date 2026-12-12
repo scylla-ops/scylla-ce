@@ -1,5 +1,5 @@
 //! The logic of the Apps: one transaction for each call. A delete or a key revocation also
-//! closes the stream of the agent.
+//! closes the stream of the runner.
 
 use scylla_domain::activity::Kind;
 use scylla_domain::authz::Object;
@@ -17,8 +17,8 @@ use super::assertion;
 use super::store::{apps, codes, icons, keys};
 use crate::features::activity;
 use crate::features::identity::actors;
-use crate::features::identity::agents::Registry;
 use crate::features::identity::api_tokens;
+use crate::features::identity::runners::Registry;
 use crate::features::platform::images;
 use crate::features::projects::jobs::runs;
 use crate::features::tenancy::roles;
@@ -107,14 +107,14 @@ pub(crate) async fn delete(
     Ok(())
 }
 
-/// Disables an App and releases the jobs of its agent in one transaction, then closes its
+/// Disables an App and releases the jobs of its runner in one transaction, then closes its
 /// stream. A second call keeps the first time. An unknown App gives `NotFound("app")`.
 pub(crate) async fn disable(pool: &PgPool, registry: &Registry, id: AppId) -> Result<App, Error> {
     let mut tx = pool.begin().await?;
     let app = apps::set_disabled(&mut tx, id, true)
         .await?
         .ok_or(Error::NotFound("app"))?;
-    let pooled = runs::release_all(&mut tx, id, "the agent was disabled").await?;
+    let pooled = runs::release_all(&mut tx, id, "the runner was disabled").await?;
     tx.commit().await?;
     registry.stop(id, "the app was disabled");
     if pooled {
@@ -214,7 +214,7 @@ pub async fn join(
     Ok((app, key.id))
 }
 
-/// Returns the App of an actor that is an agent. Another actor gives `NOT_A_RUNNER`, and a
+/// Returns the App of an actor that is a runner. Another actor gives `NOT_A_RUNNER`, and a
 /// deleted App gives `UNAUTHENTICATED`.
 pub(crate) async fn runner(pool: &PgPool, actor: &Actor) -> Result<AppId, Error> {
     let not_a_runner = || {
@@ -232,7 +232,7 @@ pub(crate) async fn runner(pool: &PgPool, actor: &Actor) -> Result<AppId, Error>
     }
 }
 
-/// Stores the host of the hello of an agent, and its last seen time. A start of the agent after
+/// Stores the host of the hello of a runner, and its last seen time. A start of the runner after
 /// now becomes now.
 pub(crate) async fn hello(pool: &PgPool, id: AppId, host: &Host) -> Result<(), Error> {
     let mut tx = pool.begin().await?;
@@ -241,7 +241,7 @@ pub(crate) async fn hello(pool: &PgPool, id: AppId, host: &Host) -> Result<(), E
     Ok(())
 }
 
-/// Returns the sum of the capacities of the enabled agents of a workspace in `ids`.
+/// Returns the sum of the capacities of the enabled runners of a workspace in `ids`.
 pub(crate) async fn capacity(
     pool: &PgPool,
     workspace: WorkspaceId,
@@ -253,7 +253,7 @@ pub(crate) async fn capacity(
     Ok(capacity)
 }
 
-/// Sets the last seen time of an agent to now.
+/// Sets the last seen time of a runner to now.
 pub(crate) async fn touch(pool: &PgPool, id: AppId) -> Result<(), Error> {
     let mut tx = pool.begin().await?;
     apps::touch(&mut tx, id).await?;
@@ -261,13 +261,13 @@ pub(crate) async fn touch(pool: &PgPool, id: AppId) -> Result<(), Error> {
     Ok(())
 }
 
-/// Sets the last seen time of an agent to now, and records the stream that opened or ended in the
+/// Sets the last seen time of a runner to now, and records the stream that opened or ended in the
 /// activity feed. A deleted App records nothing.
 pub(crate) async fn stream_changed(pool: &PgPool, id: AppId, kind: Kind) -> Result<(), Error> {
     let mut tx = pool.begin().await?;
     apps::touch(&mut tx, id).await?;
     if let Some(app) = apps::find(&mut tx, id).await? {
-        activity::agent(&mut tx, kind, &app).await?;
+        activity::runner(&mut tx, kind, &app).await?;
     }
     tx.commit().await?;
     Ok(())

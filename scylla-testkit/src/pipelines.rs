@@ -210,16 +210,16 @@ impl TestApp {
         Ok(self.jobs().list_pipeline_jobs(request).await?.into_inner())
     }
 
-    /// Calls `ListWorkspaceJobs` as `actor` for the first page, of one agent if it is set.
+    /// Calls `ListWorkspaceJobs` as `actor` for the first page, of one runner if it is set.
     pub async fn list_workspace_jobs(
         &self,
         actor: ActorId,
         workspace: WorkspaceId,
-        agent: Option<&str>,
+        runner: Option<&str>,
     ) -> Result<ListWorkspaceJobsResponse, Status> {
         let request = ListWorkspaceJobsRequest {
             workspace_id: Some(id(workspace.to_string())),
-            agent_id: agent.map(id),
+            agent_id: runner.map(id),
             page: Some(page(0, "")),
             ..ListWorkspaceJobsRequest::default()
         };

@@ -15,7 +15,7 @@ use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::Hidden;
 use crate::Error;
 
-/// The checkout that an agent gets with a job.
+/// The checkout that a runner gets with a job.
 pub(crate) struct Checkout {
     /// The address of the repository with no credentials.
     pub(crate) clone_url: String,

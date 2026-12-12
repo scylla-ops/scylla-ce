@@ -15,7 +15,7 @@ use sqlx::PgPool;
 
 use super::store::{self, Changed};
 use super::{keys, links};
-use crate::features::identity::agents::Registry;
+use crate::features::identity::runners::Registry;
 use crate::features::integrations::{files, sources, IntegrationContext};
 use crate::features::projects::jobs::{self, runs};
 use crate::features::projects::{secrets, service as projects};
@@ -194,7 +194,7 @@ pub(crate) async fn update(
 }
 
 /// Deletes a pipeline with its jobs and their logs, runs the `AfterDelete` hooks, then tells
-/// the agents of its running jobs.
+/// the runners of its running jobs.
 pub(crate) async fn delete(
     pool: &PgPool,
     hooks: &Hooks,
@@ -215,9 +215,9 @@ pub(crate) async fn delete(
         .await?;
     tx.commit().await?;
 
-    // Tell the agents after the commit.
-    for (job, agent) in &held {
-        registry.cancel(*agent, *job);
+    // Tell the runners after the commit.
+    for (job, runner) in &held {
+        registry.cancel(*runner, *job);
     }
     if !held.is_empty() {
         registry.wake_all();

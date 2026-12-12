@@ -38,7 +38,7 @@ fn image_id(icon: Option<Icon>) -> String {
     }
 }
 
-/// An admin gives a glyph with a color to an agent. The reads and the members show it, and no
+/// An admin gives a glyph with a color to a runner. The reads and the members show it, and no
 /// icon gives the default icon again.
 #[sqlx::test(migrations = false)]
 async fn set_app_icon_sets_a_glyph_with_a_color(pool: PgPool) {

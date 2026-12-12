@@ -87,7 +87,7 @@ async fn installation_token_is_narrowed_and_cached() {
     );
     assert!(requests[0]
         .header("user-agent")
-        .is_some_and(|agent| agent.starts_with("scylla/")));
+        .is_some_and(|runner| runner.starts_with("scylla/")));
     let jwt = requests[0]
         .header("authorization")
         .and_then(|value| value.strip_prefix("Bearer "))

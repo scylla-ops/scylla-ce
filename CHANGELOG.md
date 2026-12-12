@@ -7,6 +7,18 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Changed
+
+- The agent is now the runner, in the names and in the texts: the crate and binary `scylla-runner`,
+  the image `ghcr.io/scylla-ops/scylla-runner`, the archives `scylla-runner-<target>`, the systemd
+  unit `scylla-runner.service`, the Windows service `ScyllaRunner` and the task
+  `ScyllaRunner-<user>`, the variables `SCYLLA_RUNNER_*` and the server flags `--runner-downloads-url`
+  and `--runner-image`. The old names still work, and the new name wins when both are set. The runner
+  uses its old folder (`~/.scylla-agent`, `/var/lib/scylla-agent`, `%LOCALAPPDATA%\scylla-agent`)
+  when the new one does not exist. `install.sh --update` and `install.ps1 -Update` replace an old
+  install and keep its join. The protos, the database, the role key `agent`, the key `agent` of a
+  pipeline file and the volume of the image do not change.
+
 ### Fixed
 
 - The GitHub push of an annotated tag starts its run on the commit of the tag. Before, the run took

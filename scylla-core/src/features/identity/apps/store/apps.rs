@@ -2,8 +2,8 @@
 
 mod row;
 
-use scylla_domain::identity::agents::AgentLabels;
 use scylla_domain::identity::apps::{App, AppId, Host, NewApp};
+use scylla_domain::identity::runners::RunnerLabels;
 use scylla_domain::tenancy::workspaces::WorkspaceId;
 use scylla_domain::PageRequest;
 use scylla_extension::Tx;
@@ -139,7 +139,7 @@ pub(crate) async fn set_disabled(
 pub(crate) async fn set_labels(
     tx: &mut Tx<'_>,
     id: AppId,
-    labels: &AgentLabels,
+    labels: &RunnerLabels,
 ) -> Result<Option<App>, sqlx::Error> {
     let row = sqlx::query_as!(
         Row,
@@ -157,7 +157,7 @@ pub(crate) async fn set_labels(
     Ok(row.map(Row::into_app))
 }
 
-/// Stores the host of the hello of an agent, and its last seen time.
+/// Stores the host of the hello of a runner, and its last seen time.
 pub(crate) async fn set_host(tx: &mut Tx<'_>, id: AppId, host: &Host) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "UPDATE apps SET last_seen_at = now(), version = $2, os = $3, arch = $4, hostname = $5,
@@ -195,7 +195,7 @@ pub(crate) async fn touch(tx: &mut Tx<'_>, id: AppId) -> Result<(), sqlx::Error>
     Ok(())
 }
 
-/// Returns the sum of the capacities of the enabled agents of a workspace in `ids`.
+/// Returns the sum of the capacities of the enabled runners of a workspace in `ids`.
 pub(crate) async fn capacity(
     tx: &mut Tx<'_>,
     workspace: WorkspaceId,

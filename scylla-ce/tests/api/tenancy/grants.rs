@@ -210,40 +210,40 @@ async fn list_projects_shows_owned_member_and_shared_projects(pool: PgPool) {
     assert_eq!(of_bob, ["bob shared"]);
 }
 
-/// An agent gets a role in its own workspace, on the workspace or on a project in it. An agent
+/// A runner gets a role in its own workspace, on the workspace or on a project in it. A runner
 /// gets no role in another workspace: `ACTOR_OUTSIDE_WORKSPACE`. A user gets a role in any
 /// workspace.
 #[sqlx::test(migrations = false)]
-async fn grant_keeps_an_agent_in_its_workspace(pool: PgPool) {
+async fn grant_keeps_a_runner_in_its_workspace(pool: PgPool) {
     // given
     let app = app(pool).await;
     let (owner, other) = (app.user().await, app.user().await);
     let workspace = app.workspace_of(owner).await;
-    let agent = app.app_in(owner, workspace, true).await.0.actor();
+    let runner = app.app_in(owner, workspace, true).await.0.actor();
     let project = app.create_project(owner, "alpha").await.unwrap();
     let foreign = app.create_project(other, "beta").await.unwrap();
     let (home, abroad) = (workspace.to_string(), text(&foreign.workspace_id));
-    let (agent, user) = (agent.to_string(), owner.to_string());
+    let (runner, user) = (runner.to_string(), owner.to_string());
 
     // when
     let in_home = app
-        .grant_role(owner, Role::on("workspace", &home, "member"), &agent)
+        .grant_role(owner, Role::on("workspace", &home, "member"), &runner)
         .await;
     let on_project = app
         .grant_role(
             owner,
             Role::on("project", text(&project.id), "viewer"),
-            &agent,
+            &runner,
         )
         .await;
     let in_other = app
-        .grant_role(other, Role::on("workspace", abroad, "viewer"), &agent)
+        .grant_role(other, Role::on("workspace", abroad, "viewer"), &runner)
         .await;
     let on_foreign = app
         .grant_role(
             other,
             Role::on("project", text(&foreign.id), "viewer"),
-            &agent,
+            &runner,
         )
         .await;
     let user_in_other = app

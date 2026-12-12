@@ -1,6 +1,6 @@
-//! The tests of the open items of the dashboard that depend on the caller and on the agents: the
+//! The tests of the open items of the dashboard that depend on the caller and on the runners: the
 //! kinds that each role reads, the jobs that wait for an approval, the filter of projects, the
-//! agents that are not connected, and the bad requests.
+//! runners that are not connected, and the bad requests.
 
 use std::time::Duration;
 
@@ -42,10 +42,10 @@ async fn waiting(app: &TestApp, place: &Place, pipeline: usize, ago: i32) -> Str
 }
 
 /// Sets the last time when the server saw an App to `ago` minutes ago.
-async fn seen(app: &TestApp, agent: &str, ago: i32) {
+async fn seen(app: &TestApp, runner: &str, ago: i32) {
     sqlx::query!(
         "UPDATE apps SET last_seen_at = now() - make_interval(mins => $2::int4) WHERE id = $1",
-        AppId::parse(agent).unwrap().to_db(),
+        AppId::parse(runner).unwrap().to_db(),
         ago,
     )
     .execute(&app.pool)
@@ -54,7 +54,7 @@ async fn seen(app: &TestApp, agent: &str, ago: i32) {
 }
 
 /// Creates an App of the workspace of a place, and returns its id.
-async fn agent(app: &TestApp, place: &Place, runner: bool) -> String {
+async fn runner(app: &TestApp, place: &Place, runner: bool) -> String {
     let created = app.create_app(place.owner, place.workspace, runner).await;
     text(&created.unwrap().app.unwrap().id).to_owned()
 }
@@ -87,7 +87,7 @@ fn hello() -> OpenStreamRequest {
 
 /// Each caller gets the kinds that it reads, in the projects where it reads them: a viewer of
 /// the workspace gets no approval, an editor of a project gets its jobs and its approvals but no
-/// agent, and a user out of the workspace gets nothing. A filter of projects gives no agent.
+/// runner, and a user out of the workspace gets nothing. A filter of projects gives no runner.
 #[sqlx::test(migrations = false)]
 async fn the_list_drops_the_kinds_that_the_caller_cannot_read(pool: PgPool) {
     // given
@@ -99,7 +99,7 @@ async fn the_list_drops_the_kinds_that_the_caller_cannot_read(pool: PgPool) {
     let approval = waiting(&app, &place, 0, 10).await;
     let nightly = cron(&app, &place, 2, "nightly").await;
     fire(&app, &nightly, 15, "error").await;
-    seen(&app, &agent(&app, &place, true).await, 12).await;
+    seen(&app, &runner(&app, &place, true).await, 12).await;
     let (watcher, editor, viewer) = (app.user().await, app.user().await, app.user().await);
     let stranger = app.user().await;
     let roles = [
@@ -177,20 +177,20 @@ async fn the_list_drops_the_kinds_that_the_caller_cannot_read(pool: PgPool) {
     assert_eq!(counts(&filtered), expected);
 }
 
-/// An enabled agent that the server last saw more than 5 minutes ago is open while it is not
-/// connected. An agent seen 2 minutes ago, an agent that never connected, an App that runs no
-/// job and a disabled agent are not open.
+/// An enabled runner that the server last saw more than 5 minutes ago is open while it is not
+/// connected. A runner seen 2 minutes ago, a runner that never connected, an App that runs no
+/// job and a disabled runner are not open.
 #[sqlx::test(migrations = false)]
-async fn an_agent_is_open_while_it_is_not_connected(pool: PgPool) {
+async fn a_runner_is_open_while_it_is_not_connected(pool: PgPool) {
     // given
     let app = app(pool).await;
     let place = place(&app).await;
-    let gone = agent(&app, &place, true).await;
+    let gone = runner(&app, &place, true).await;
     seen(&app, &gone, 10).await;
-    seen(&app, &agent(&app, &place, true).await, 2).await;
-    agent(&app, &place, true).await;
-    seen(&app, &agent(&app, &place, false).await, 10).await;
-    let disabled = agent(&app, &place, true).await;
+    seen(&app, &runner(&app, &place, true).await, 2).await;
+    runner(&app, &place, true).await;
+    seen(&app, &runner(&app, &place, false).await, 10).await;
+    let disabled = runner(&app, &place, true).await;
     app.disable_app(place.owner, &disabled).await.unwrap();
     seen(&app, &disabled, 10).await;
     let (key, token) = app.app_in(place.owner, place.workspace, true).await;
@@ -200,13 +200,13 @@ async fn an_agent_is_open_while_it_is_not_connected(pool: PgPool) {
     let message = welcome.unwrap().unwrap().unwrap().message;
     assert!(matches!(message, Some(Down::Welcome(_))));
     seen(&app, &key.app, 10).await;
-    let agents = ListAttentionItemsRequest {
+    let runners = ListAttentionItemsRequest {
         kinds: vec![AgentOffline.into()],
         ..request(place.workspace)
     };
 
     // when
-    let connected = app.list_attention_items(place.owner, agents.clone()).await;
+    let connected = app.list_attention_items(place.owner, runners.clone()).await;
     drop((sender, stream));
     let mut state = app
         .get_app(place.owner, &key.app)
@@ -227,7 +227,10 @@ async fn an_agent_is_open_while_it_is_not_connected(pool: PgPool) {
             .unwrap();
     }
     seen(&app, &key.app, 10).await;
-    let closed = app.list_attention_items(place.owner, agents).await.unwrap();
+    let closed = app
+        .list_attention_items(place.owner, runners)
+        .await
+        .unwrap();
 
     // then
     let connected = connected.unwrap();

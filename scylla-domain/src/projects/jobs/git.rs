@@ -63,7 +63,7 @@ impl CheckoutRun {
     /// The node id of the log lines of the checkout.
     pub const NODE: &'static str = ".checkout";
 
-    /// Makes the checkout of a new job: it waits for the agent.
+    /// Makes the checkout of a new job: it waits for the runner.
     pub fn pending(settings: CheckoutSettings) -> Self {
         Self {
             status: NodeStatus::Pending,

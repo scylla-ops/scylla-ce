@@ -1,0 +1,48 @@
+# At each change of the runner: its lint and its unit tests on macOS. The Linux checks (lint, unit
+# tests, tests against the real server) run in Scylla: .scylla/pipelines/ci.yaml. The Windows
+# checks run in Scylla on the Windows runner of the workspace: .scylla/pipelines/agent-windows.yaml.
+# The macOS leg moves to Scylla when a Mac runner joins.
+name: runner
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - scylla-runner/**
+      - scylla-core/src/features/identity/runners/**
+      - Cargo.lock
+      - .github/workflows/runner.yml
+  pull_request:
+    paths:
+      - scylla-runner/**
+      - scylla-core/src/features/identity/runners/**
+      - .github/workflows/runner.yml
+
+permissions:
+  contents: read
+
+env:
+  SQLX_OFFLINE: "true"
+
+jobs:
+  lint:
+    name: lint and unit tests ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked -p scylla-runner --all-targets -- -D warnings
+      - run: cargo test --locked -p scylla-runner --lib --bins
+

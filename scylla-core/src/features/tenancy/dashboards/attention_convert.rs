@@ -86,7 +86,7 @@ fn kind_of(raw: i32) -> Option<AttentionKind> {
         pb::AttentionKind::JobOrphaned => Some(AttentionKind::JobOrphaned),
         pb::AttentionKind::FireFailed => Some(AttentionKind::FireFailed),
         pb::AttentionKind::FireMissed => Some(AttentionKind::FireMissed),
-        pb::AttentionKind::AgentOffline => Some(AttentionKind::AgentOffline),
+        pb::AttentionKind::AgentOffline => Some(AttentionKind::RunnerOffline),
         pb::AttentionKind::ApprovalWaiting => Some(AttentionKind::ApprovalWaiting),
         pb::AttentionKind::Unspecified => None,
     }
@@ -99,7 +99,7 @@ fn kind(kind: AttentionKind) -> pb::AttentionKind {
         AttentionKind::JobOrphaned => pb::AttentionKind::JobOrphaned,
         AttentionKind::FireFailed => pb::AttentionKind::FireFailed,
         AttentionKind::FireMissed => pb::AttentionKind::FireMissed,
-        AttentionKind::AgentOffline => pb::AttentionKind::AgentOffline,
+        AttentionKind::RunnerOffline => pb::AttentionKind::AgentOffline,
         AttentionKind::ApprovalWaiting => pb::AttentionKind::ApprovalWaiting,
     }
 }
@@ -137,14 +137,14 @@ fn subject(subject: Subject) -> pb::attention_item::Subject {
     use pb::attention_item::Subject as Proto;
     match subject {
         Subject::Job(job) => {
-            let (agent_id, agent_name) = job.agent.unzip();
+            let (runner_id, runner_name) = job.runner.unzip();
             Proto::Job(pb::AttentionJob {
                 id: Some(job.id.to_proto()),
                 status: status(job.status).into(),
                 error: job.error.unwrap_or_default(),
                 branch: job.branch.unwrap_or_default(),
-                agent_id: agent_id.map(ToProto::to_proto),
-                agent_name: agent_name.unwrap_or_default(),
+                agent_id: runner_id.map(ToProto::to_proto),
+                agent_name: runner_name.unwrap_or_default(),
                 node: job.node.map(node),
             })
         }
@@ -156,10 +156,10 @@ fn subject(subject: Subject) -> pb::attention_item::Subject {
             source: source(fire.source).into(),
             error: fire.error.unwrap_or_default(),
         }),
-        Subject::Agent(agent) => Proto::Agent(pb::AttentionAgent {
-            id: Some(agent.id.to_proto()),
-            name: agent.name,
-            last_seen_at: Some(parse::timestamp(agent.last_seen_at)),
+        Subject::Runner(runner) => Proto::Agent(pb::AttentionAgent {
+            id: Some(runner.id.to_proto()),
+            name: runner.name,
+            last_seen_at: Some(parse::timestamp(runner.last_seen_at)),
         }),
     }
 }

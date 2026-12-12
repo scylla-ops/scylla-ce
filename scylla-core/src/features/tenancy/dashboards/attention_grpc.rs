@@ -47,11 +47,11 @@ impl DashboardsGrpc {
 
     /// Returns the projects of a workspace in which the caller reads each kind: the jobs with
     /// the route `ListWorkspaceJobs`, the fires with `ListTriggerFires`, the approvals with
-    /// `ApproveJob`, and the agents with `ListApps` on the workspace. It is not a route check.
+    /// `ApproveJob`, and the runners with `ListApps` on the workspace. It is not a route check.
     async fn reach(&self, caller: &Principal, workspace: WorkspaceId) -> AttentionReach {
         let gate = self.gate.as_ref();
         let (object, apps) = (Object::of(workspace), [AppHolder::LIST_APPS.name()]);
-        let (jobs, fires, approvals, agents) = tokio::join!(
+        let (jobs, fires, approvals, runners) = tokio::join!(
             visible_projects(
                 gate,
                 caller,
@@ -75,11 +75,11 @@ impl DashboardsGrpc {
             ),
             gate.permissions(caller, &object, Some(workspace), &apps),
         );
-        let agents = match agents {
+        let runners = match runners {
             Ok(answers) if answers.first().copied().unwrap_or(false) => Reach::Workspace,
             Ok(_) => Reach::Nothing,
             Err(error) => {
-                tracing::warn!(%error, "a check failed: the list shows no agent");
+                tracing::warn!(%error, "a check failed: the list shows no runner");
                 Reach::Nothing
             }
         };
@@ -87,7 +87,7 @@ impl DashboardsGrpc {
             jobs: Reach::of(jobs),
             fires: Reach::of(fires),
             approvals: Reach::of(approvals),
-            agents,
+            runners,
         }
     }
 }

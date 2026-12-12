@@ -100,9 +100,9 @@ async fn list_roles_gives_the_built_in_roles(pool: PgPool) {
     assert_eq!(find("agent").holder, "apps");
 }
 
-/// The built-in roles of the agents give the area of the machines, on a workspace and on a project.
+/// The built-in roles of the runners give the area of the machines, on a workspace and on a project.
 #[sqlx::test(migrations = false)]
-async fn list_roles_gives_job_execution_to_the_agent_roles(pool: PgPool) {
+async fn list_roles_gives_job_execution_to_the_runner_roles(pool: PgPool) {
     // given
     let app = app(pool).await;
     let admin = app.admin().await;

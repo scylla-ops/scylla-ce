@@ -10,7 +10,7 @@ const GITLAB_DESCRIPTION: usize = 255;
 /// What the description of a commit status tells about its job.
 #[derive(Default)]
 pub(super) struct Run<'a> {
-    /// The start of the job on the agent.
+    /// The start of the job on the runner.
     pub(super) started_at: Option<OffsetDateTime>,
     /// The end of the job.
     pub(super) finished_at: Option<OffsetDateTime>,
@@ -68,7 +68,7 @@ pub(super) fn description(status: ReportedStatus, run: &Run<'_>) -> String {
             None => "Failed".to_owned(),
         },
         ReportedStatus::Cancelled => "Cancelled".to_owned(),
-        ReportedStatus::Orphaned => "Agent lost".to_owned(),
+        ReportedStatus::Orphaned => "Runner lost".to_owned(),
         ReportedStatus::InvalidFile => match (run.file_path, run.file_line) {
             (Some(path), Some(line)) => format!("Invalid {path}: line {line}"),
             (Some(path), None) => format!("Invalid {path}"),

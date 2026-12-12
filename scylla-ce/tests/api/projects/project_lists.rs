@@ -39,7 +39,7 @@ fn names(list: &ListProjectsResponse) -> Vec<&str> {
 
 /// The search reads the name, the description, the linked repository and the names of the
 /// pipelines. The health keeps the failing, the running or the pending projects, and the counts
-/// of the search do not change with the health. A job that waits for an agent is pending.
+/// of the search do not change with the health. A job that waits for a runner is pending.
 #[sqlx::test(migrations = false)]
 async fn list_projects_searches_and_filters_by_health(pool: PgPool) {
     // given

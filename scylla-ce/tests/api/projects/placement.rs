@@ -1,4 +1,4 @@
-//! The tests of the conditional jobs on the streams of the agents: an agent of v0.7.0-rc.1 gets
+//! The tests of the conditional jobs on the streams of the runners: a runner of v0.7.0-rc.1 gets
 //! the needs as node ids, and no job with a switch, a merge or an `error` need.
 
 use std::time::Duration;
@@ -13,10 +13,10 @@ use super::runs::{connect, pipeline};
 use crate::app;
 
 /// The dispatch gives each need as a node id in `needs`, and with its port in `links`. A job
-/// with an `error` need stays pending for an agent with no `conditional_nodes`, and an agent with
-/// the flag takes it. A plain job goes to both agents.
+/// with an `error` need stays pending for a runner with no `conditional_nodes`, and a runner with
+/// the flag takes it. A plain job goes to both runners.
 #[sqlx::test(migrations = false)]
-async fn open_stream_gives_a_conditional_job_to_a_new_agent_only(pool: PgPool) {
+async fn open_stream_gives_a_conditional_job_to_a_new_runner_only(pool: PgPool) {
     // given
     let app = app(pool).await;
     let plain = vec![exec_node("build", &[]), exec_node("test", &["build"])];

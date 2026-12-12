@@ -1,4 +1,4 @@
-//! The tests of the events and of the log lines of a checkout on the stream of an agent.
+//! The tests of the events and of the log lines of a checkout on the stream of a runner.
 
 use std::time::Duration;
 
@@ -10,7 +10,7 @@ use sqlx::PgPool;
 
 use super::{app_with, github, job_when, linked};
 
-/// The events of the agent start and complete the checkout of a running job, with its times.
+/// The events of the runner start and complete the checkout of a running job, with its times.
 #[sqlx::test(migrations = false)]
 async fn checkout_events_change_the_checkout_of_the_job(pool: PgPool) {
     // given
@@ -21,19 +21,19 @@ async fn checkout_events_change_the_checkout_of_the_job(pool: PgPool) {
     let main = Kind::Branch("main".to_owned());
     let job = app.run_pipeline_on(linked.owner, &linked.pipeline, main);
     let job = text(&job.await.unwrap().id).to_owned();
-    let mut agent = app
-        .agent_with(linked.owner, linked.workspace, &["checkout"])
+    let mut runner = app
+        .runner_with(linked.owner, linked.workspace, &["checkout"])
         .await;
-    agent.dispatch_in(Duration::from_secs(10)).await.unwrap();
+    runner.dispatch_in(Duration::from_secs(10)).await.unwrap();
 
     // when
-    agent.event(&job, EventKind::JobStarted, "").await;
-    agent.event(&job, EventKind::CheckoutStarted, "").await;
+    runner.event(&job, EventKind::JobStarted, "").await;
+    runner.event(&job, EventKind::CheckoutStarted, "").await;
     let started = job_when(&app, linked.owner, &job, |job| {
         job.checkout.as_ref().unwrap().status == NodeStatus::Running as i32
     })
     .await;
-    agent.event(&job, EventKind::CheckoutCompleted, "").await;
+    runner.event(&job, EventKind::CheckoutCompleted, "").await;
     let completed = job_when(&app, linked.owner, &job, |job| {
         job.checkout.as_ref().unwrap().status == NodeStatus::Completed as i32
     })
@@ -59,19 +59,19 @@ async fn a_failed_checkout_keeps_its_error_and_its_lines(pool: PgPool) {
     let main = Kind::Branch("main".to_owned());
     let job = app.run_pipeline_on(linked.owner, &linked.pipeline, main);
     let job = text(&job.await.unwrap().id).to_owned();
-    let mut agent = app
-        .agent_with(linked.owner, linked.workspace, &["checkout"])
+    let mut runner = app
+        .runner_with(linked.owner, linked.workspace, &["checkout"])
         .await;
-    agent.dispatch_in(Duration::from_secs(10)).await.unwrap();
+    runner.dispatch_in(Duration::from_secs(10)).await.unwrap();
 
     // when
-    agent.event(&job, EventKind::JobStarted, "").await;
-    agent.event(&job, EventKind::CheckoutStarted, "").await;
-    agent.log(&job, ".checkout", "git fetch --no-tags").await;
-    agent
+    runner.event(&job, EventKind::JobStarted, "").await;
+    runner.event(&job, EventKind::CheckoutStarted, "").await;
+    runner.log(&job, ".checkout", "git fetch --no-tags").await;
+    runner
         .event(&job, EventKind::CheckoutFailed, "no such commit")
         .await;
-    agent
+    runner
         .event(
             &job,
             EventKind::JobFailed,

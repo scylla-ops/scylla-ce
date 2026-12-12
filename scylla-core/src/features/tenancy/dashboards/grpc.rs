@@ -17,10 +17,10 @@ use tonic::{Request, Response, Status};
 
 use super::{access, convert, service};
 use crate::api::parse::{self, ToProto};
-use crate::features::identity::agents::Registry;
+use crate::features::identity::runners::Registry;
 use crate::Error;
 
-/// Makes the service. The registry gives the agents with an open stream.
+/// Makes the service. The registry gives the runners with an open stream.
 pub(crate) fn server(
     pool: PgPool,
     hooks: Arc<Hooks>,
@@ -43,7 +43,7 @@ pub(crate) struct DashboardsGrpc {
     hooks: Arc<Hooks>,
     /// The access gate.
     pub(super) gate: Arc<dyn Gate>,
-    /// The open streams of the agents.
+    /// The open streams of the runners.
     pub(super) registry: Arc<Registry>,
 }
 

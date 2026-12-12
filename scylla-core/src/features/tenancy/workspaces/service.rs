@@ -153,16 +153,16 @@ pub(super) async fn update(
 }
 
 /// Deletes an empty workspace with its owners and its invitations, then removes the roles in
-/// it. A project or an agent in it gives `WORKSPACE_NOT_EMPTY`. The lock of the row makes a
+/// it. A project or a runner in it gives `WORKSPACE_NOT_EMPTY`. The lock of the row makes a
 /// creation in the workspace at the same time wait, or the delete wait for it.
 pub(super) async fn delete(pool: &PgPool, gate: &dyn Gate, id: WorkspaceId) -> Result<(), Error> {
-    // Lock the workspace, then refuse if it holds a project or an agent.
+    // Lock the workspace, then refuse if it holds a project or a runner.
     let mut tx = pool.begin().await?;
     if !store::lock(&mut tx, id).await? {
         return Err(Error::NotFound("workspace"));
     }
     if store::has_content(&mut tx, id).await? {
-        let message = "the workspace holds projects or agents";
+        let message = "the workspace holds projects or runners";
         return Err(Error::Rejected(Rejection::new(
             "WORKSPACE_NOT_EMPTY",
             message,

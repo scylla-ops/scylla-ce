@@ -8,7 +8,7 @@ use crate::projects::jobs::JobId;
 use crate::projects::pipelines::Node;
 use crate::Id;
 
-/// The longest checkout of a job on the agent.
+/// The longest checkout of a job on the runner.
 pub const CHECKOUT_LIMIT: Duration = Duration::hours(1);
 
 /// The longest life of a token of a checkout.

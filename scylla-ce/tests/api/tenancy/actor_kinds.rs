@@ -1,4 +1,4 @@
-//! The tests of the kind of an actor in `ListMembers` and `ListRoleHolders`: a user, an agent
+//! The tests of the kind of an actor in `ListMembers` and `ListRoleHolders`: a user, a runner
 //! or another App.
 
 use scylla_domain::identity::actors::ActorId;
@@ -27,14 +27,14 @@ async fn app_with_runner_role(
     id
 }
 
-/// A member tells if it is an App that runs jobs. A user and another App are not agents.
+/// A member tells if it is an App that runs jobs. A user and another App are not runners.
 #[sqlx::test(migrations = false)]
-async fn list_members_tells_an_agent_from_another_app(pool: PgPool) {
+async fn list_members_tells_a_runner_from_another_app(pool: PgPool) {
     // given
     let app = app(pool).await;
     let owner = app.user().await;
     let workspace = app.workspace_of(owner).await;
-    let agent = app_with_runner_role(&app, owner, workspace, true).await;
+    let runner_app = app_with_runner_role(&app, owner, workspace, true).await;
     let ci = app_with_runner_role(&app, owner, workspace, false).await;
 
     // when
@@ -48,19 +48,19 @@ async fn list_members_tells_an_agent_from_another_app(pool: PgPool) {
         let member = members.iter().find(|member| text(&member.actor_id) == id);
         member.map(|member| (member.actor_kind.as_str(), member.runner))
     };
-    assert_eq!(runner(&agent), Some(("app", true)));
+    assert_eq!(runner(&runner_app), Some(("app", true)));
     assert_eq!(runner(&ci), Some(("app", false)));
     assert_eq!(runner(&owner.to_string()), Some(("user", false)));
 }
 
 /// A holder of a role tells if it is an App that runs jobs.
 #[sqlx::test(migrations = false)]
-async fn list_role_holders_tells_an_agent_from_another_app(pool: PgPool) {
+async fn list_role_holders_tells_a_runner_from_another_app(pool: PgPool) {
     // given
     let app = app(pool).await;
     let owner = app.user().await;
     let workspace = app.workspace_of(owner).await;
-    let agent = app_with_runner_role(&app, owner, workspace, true).await;
+    let runner_app = app_with_runner_role(&app, owner, workspace, true).await;
     let ci = app_with_runner_role(&app, owner, workspace, false).await;
 
     // when
@@ -78,6 +78,6 @@ async fn list_role_holders_tells_an_agent_from_another_app(pool: PgPool) {
         holder.map(|holder| holder.runner)
     };
     assert_eq!(holders.total, 2);
-    assert_eq!(runner(&agent), Some(true));
+    assert_eq!(runner(&runner_app), Some(true));
     assert_eq!(runner(&ci), Some(false));
 }

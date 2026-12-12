@@ -1,12 +1,12 @@
-//! The logic of the jobs that the agents call on their stream: the placement of a job with the
+//! The logic of the jobs that the runners call on their stream: the placement of a job with the
 //! values of its secrets, the events, the logs of the nodes and of the checkout, and the check of
 //! the jobs after a new stream. Each change of the state of a job records it for the reports and,
 //! at its end, for the activity feed, in its transaction.
 
 use std::collections::HashMap;
 
-use scylla_domain::identity::agents::AgentLabels;
 use scylla_domain::identity::apps::AppId;
+use scylla_domain::identity::runners::RunnerLabels;
 use scylla_domain::projects::jobs::{CheckoutRun, Job, JobEvent, JobId, JobStatus, LogLine};
 use scylla_domain::projects::ProjectId;
 use scylla_domain::tenancy::workspaces::WorkspaceId;
@@ -16,11 +16,11 @@ use sqlx::PgPool;
 use super::changed;
 use super::env::{self, ResolvedEnv};
 use super::store::{holds, jobs, logs};
-use crate::features::identity::agents::Features;
+use crate::features::identity::runners::Features;
 use crate::infra::secret::Sealer;
 use crate::Error;
 
-/// A job for an agent: the job, and the environment of each node with the values.
+/// A job for a runner: the job, and the environment of each node with the values.
 pub(crate) struct Assignment {
     /// The job.
     pub(crate) job: Job,
@@ -28,53 +28,53 @@ pub(crate) struct Assignment {
     pub(crate) env: Vec<Vec<ResolvedEnv>>,
 }
 
-/// What the stream does after a message of the agent.
+/// What the stream does after a message of the runner.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Reply {
     /// Nothing.
     Nothing,
-    /// Tell the agent to stop the job.
+    /// Tell the runner to stop the job.
     Cancel,
-    /// The job ended: the agent can take another job.
+    /// The job ended: the runner can take another job.
     Ended,
 }
 
-/// Returns the number of jobs that an agent holds and that did not end.
-pub(crate) async fn held(pool: &PgPool, agent: AppId) -> Result<usize, Error> {
+/// Returns the number of jobs that a runner holds and that did not end.
+pub(crate) async fn held(pool: &PgPool, runner: AppId) -> Result<usize, Error> {
     let mut tx = pool.begin().await?;
-    let held = holds::held_by(&mut tx, agent).await?;
+    let held = holds::held_by(&mut tx, runner).await?;
     tx.commit().await?;
     Ok(held.len())
 }
 
-/// Returns the number of jobs that each agent of `agents` holds and that did not end. An agent
+/// Returns the number of jobs that each runner of `runners` holds and that did not end. A runner
 /// with no job is not in the map.
 pub(crate) async fn held_counts(
     pool: &PgPool,
-    agents: &[AppId],
+    runners: &[AppId],
 ) -> Result<HashMap<AppId, u32>, Error> {
     let mut tx = pool.begin().await?;
-    let counts = holds::counts(&mut tx, agents).await?;
+    let counts = holds::counts(&mut tx, runners).await?;
     tx.commit().await?;
     Ok(counts)
 }
 
-/// Gives the oldest pending job of a workspace to an agent, with the values of its secrets: of
-/// each project, or of `projects` only, that needs no feature and no label that the agent does
+/// Gives the oldest pending job of a workspace to a runner, with the values of its secrets: of
+/// each project, or of `projects` only, that needs no feature and no label that the runner does
 /// not have. A job whose secrets do not open fails with the reason, and the next job comes.
 pub(crate) async fn claim(
     pool: &PgPool,
     sealer: Option<&Sealer>,
     workspace: WorkspaceId,
     projects: Option<&[ProjectId]>,
-    agent: AppId,
+    runner: AppId,
     features: Features,
-    automatic: &AgentLabels,
+    automatic: &RunnerLabels,
 ) -> Result<Option<Assignment>, Error> {
     loop {
         // Take the oldest free job.
         let mut tx = pool.begin().await?;
-        let job = jobs::claim(&mut tx, workspace, projects, agent, features, automatic).await?;
+        let job = jobs::claim(&mut tx, workspace, projects, runner, features, automatic).await?;
         if let Some(job) = &job {
             changed::job_changed(&mut tx, job).await?;
         }
@@ -105,21 +105,21 @@ pub(crate) async fn fail(pool: &PgPool, id: JobId, reason: &str) -> Result<(), E
     Ok(())
 }
 
-/// Applies an event of an agent to a job that it holds. An event of a job that the agent does
+/// Applies an event of a runner to a job that it holds. An event of a job that the runner does
 /// not hold, or of a job that ended, gives `Cancel`. An event that does not fit the state of the
 /// job changes nothing.
 pub(crate) async fn apply(
     pool: &PgPool,
-    agent: AppId,
+    runner: AppId,
     id: JobId,
     event: &JobEvent,
 ) -> Result<Reply, Error> {
-    // Lock the job, and refuse a job of another agent or a job that ended.
+    // Lock the job, and refuse a job of another runner or a job that ended.
     let mut tx = pool.begin().await?;
     let Some(mut job) = jobs::find(&mut tx, id, true).await? else {
         return Ok(Reply::Cancel);
     };
-    if job.agent_id != Some(agent) || job.status.is_final() {
+    if job.runner_id != Some(runner) || job.status.is_final() {
         return Ok(Reply::Cancel);
     }
 
@@ -143,11 +143,11 @@ pub(crate) async fn apply(
     Ok(Reply::Nothing)
 }
 
-/// Stores a batch of lines of a node of a job that the agent holds, or of its checkout. A job of
-/// another agent, or a node that the job does not have, gives `Cancel`.
+/// Stores a batch of lines of a node of a job that the runner holds, or of its checkout. A job of
+/// another runner, or a node that the job does not have, gives `Cancel`.
 pub(crate) async fn append(
     pool: &PgPool,
-    agent: AppId,
+    runner: AppId,
     id: JobId,
     node: &str,
     lines: &[LogLine],
@@ -161,7 +161,7 @@ pub(crate) async fn append(
             .nodes
             .iter()
             .any(|candidate| candidate.id.as_str() == node);
-    if job.agent_id != Some(agent) || !known {
+    if job.runner_id != Some(runner) || !known {
         return Ok(Reply::Cancel);
     }
     logs::insert(&mut tx, id, node, lines).await?;
@@ -169,22 +169,22 @@ pub(crate) async fn append(
     Ok(Reply::Nothing)
 }
 
-/// Checks the jobs of an agent after a new stream: a job that it holds and does not run ends as
+/// Checks the jobs of a runner after a new stream: a job that it holds and does not run ends as
 /// orphaned if it ran, or goes back to the pool if it waited. Returns the jobs that it runs and
 /// must stop, and `true` if a job went back to the pool.
 pub(crate) async fn reconcile(
     pool: &PgPool,
-    agent: AppId,
+    runner: AppId,
     running: &[JobId],
 ) -> Result<(Vec<JobId>, bool), Error> {
     let mut tx = pool.begin().await?;
-    let held = holds::held_by(&mut tx, agent).await?;
+    let held = holds::held_by(&mut tx, runner).await?;
     let mut released = false;
     for id in held.iter().filter(|id| !running.contains(id)) {
         released |= release(
             &mut tx,
             *id,
-            "the agent does not run the job after a new stream",
+            "the runner does not run the job after a new stream",
         )
         .await?;
     }
@@ -197,15 +197,15 @@ pub(crate) async fn reconcile(
     Ok((stop, released))
 }
 
-/// Releases each job that an agent holds, in the transaction of the caller. Returns `true` if a
+/// Releases each job that a runner holds, in the transaction of the caller. Returns `true` if a
 /// job went back to the pool.
 pub(crate) async fn release_all(
     tx: &mut scylla_extension::Tx<'_>,
-    agent: AppId,
+    runner: AppId,
     reason: &str,
 ) -> Result<bool, Error> {
     let mut pooled = false;
-    for id in holds::held_by(tx, agent).await? {
+    for id in holds::held_by(tx, runner).await? {
         pooled |= release(tx, id, reason).await?;
     }
     Ok(pooled)
@@ -223,7 +223,7 @@ pub(crate) async fn release(
     };
     let pooled = match job.status {
         JobStatus::Pending => {
-            job.agent_id = None;
+            job.runner_id = None;
             true
         }
         JobStatus::Running => {
@@ -238,7 +238,7 @@ pub(crate) async fn release(
     Ok(pooled)
 }
 
-/// Returns the jobs of a pipeline that an agent holds and that did not end, with their agent, in
+/// Returns the jobs of a pipeline that a runner holds and that did not end, with their runner, in
 /// the transaction of the caller.
 pub(crate) async fn held_in_pipeline(
     tx: &mut scylla_extension::Tx<'_>,

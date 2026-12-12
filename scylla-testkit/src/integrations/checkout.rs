@@ -1,4 +1,4 @@
-//! The `TestApp` helpers of the checkout of a job on an agent: an agent with its features, its
+//! The `TestApp` helpers of the checkout of a job on a runner: a runner with its features, its
 //! dispatches, its events and its log lines, a pipeline with checkout settings, and the rows of
 //! the GitLab deploy tokens.
 
@@ -23,17 +23,17 @@ use tonic::{Status, Streaming};
 
 use crate::{id, TestApp, TestKey};
 
-/// An agent of a test with its open stream.
-pub struct TestAgent {
-    /// The machine of the agent.
+/// A runner of a test with its open stream.
+pub struct TestRunner {
+    /// The machine of the runner.
     pub key: TestKey,
-    /// The messages of the agent.
+    /// The messages of the runner.
     up: Sender<OpenStreamRequest>,
     /// The messages of the server.
     down: Streaming<OpenStreamResponse>,
 }
 
-impl TestAgent {
+impl TestRunner {
     /// Returns the next dispatch, or `None` if none comes in `wait`. Other messages are skipped.
     pub async fn dispatch_in(&mut self, wait: Duration) -> Option<Dispatch> {
         let read = async {
@@ -75,7 +75,7 @@ impl TestAgent {
         self.send(Up::Logs(batch)).await;
     }
 
-    /// Sends a message of the agent.
+    /// Sends a message of the runner.
     async fn send(&self, message: Up) {
         let message = OpenStreamRequest {
             message: Some(message),
@@ -85,27 +85,27 @@ impl TestAgent {
 }
 
 impl TestApp {
-    /// Registers an agent with the role `runner` in a workspace, opens its stream with these
+    /// Registers a runner with the role `runner` in a workspace, opens its stream with these
     /// features and the protocol 2, and waits for the welcome.
-    pub async fn agent_with(
+    pub async fn runner_with(
         &self,
         owner: ActorId,
         workspace: WorkspaceId,
         features: &[&str],
-    ) -> TestAgent {
-        self.agent_at(owner, workspace, features, 2).await
+    ) -> TestRunner {
+        self.runner_at(owner, workspace, features, 2).await
     }
 
-    /// Registers an agent with the role `runner` in a workspace, opens its stream with these
+    /// Registers a runner with the role `runner` in a workspace, opens its stream with these
     /// features and this protocol, and waits for the welcome.
-    pub async fn agent_at(
+    pub async fn runner_at(
         &self,
         owner: ActorId,
         workspace: WorkspaceId,
         features: &[&str],
         protocol: u32,
-    ) -> TestAgent {
-        // Register the agent with the role, and open its stream.
+    ) -> TestRunner {
+        // Register the runner with the role, and open its stream.
         let (key, token) = self.app_in(owner, workspace, true).await;
         self.grant(&[PipelineHolder::RUNNER.of(workspace, key.actor())])
             .await;
@@ -139,7 +139,7 @@ impl TestApp {
         let welcome = welcome.expect("a welcome in 10 seconds");
         let message = welcome.expect("an open stream").expect("a message").message;
         assert!(matches!(message, Some(Down::Welcome(_))), "{message:?}");
-        TestAgent { key, up, down }
+        TestRunner { key, up, down }
     }
 
     /// Calls `CreatePipeline` as `actor` in a project, with checkout settings.

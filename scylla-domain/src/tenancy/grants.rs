@@ -30,7 +30,7 @@ pub struct AccessEntry {
     pub display_name: String,
     /// The handle of a user, if it has one.
     pub handle: Option<String>,
-    /// True for an App that runs jobs: an agent.
+    /// True for an App that runs jobs: a runner.
     pub runner: bool,
     /// The avatar that a user chose. `None` for an App and for the default avatar.
     pub avatar: Option<Avatar>,

@@ -9,7 +9,7 @@ struct Row {
     personal_tokens_enabled: bool,
     /// The number of workspaces that one user can create.
     workspace_limit: i32,
-    /// The number of jobs of one pipeline that wait for an agent, or 0 for no limit.
+    /// The number of jobs of one pipeline that wait for a runner, or 0 for no limit.
     pending_jobs_limit: i32,
 }
 

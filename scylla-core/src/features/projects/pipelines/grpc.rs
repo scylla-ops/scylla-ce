@@ -16,7 +16,7 @@ use tonic::{Request, Response, Status};
 
 use super::{convert, links, service};
 use crate::api::parse::{self, ToProto};
-use crate::features::identity::agents::Registry;
+use crate::features::identity::runners::Registry;
 use crate::features::integrations::IntegrationContext;
 use crate::Error;
 
@@ -39,7 +39,7 @@ pub(crate) struct PipelinesGrpc {
     hooks: Arc<Hooks>,
     /// The access gate.
     pub(super) gate: Arc<dyn Gate>,
-    /// The open streams of the agents.
+    /// The open streams of the runners.
     registry: Arc<Registry>,
     /// What the Git integration shares: the repository of a run on a commit.
     pub(super) vcs: IntegrationContext,
@@ -65,7 +65,7 @@ impl PipelineService for PipelinesGrpc {
                 .transpose()?
                 .unwrap_or_default(),
             checkout: request.checkout.map(convert::checkout).unwrap_or_default(),
-            agent_labels: convert::agent_labels(request.agent.unwrap_or_default())?,
+            runner_labels: convert::runner_labels(request.agent.unwrap_or_default())?,
             fragment_links: links::read(request.fragment_links)?,
         };
 
@@ -145,7 +145,7 @@ impl PipelineService for PipelinesGrpc {
                 .transpose()?
                 .unwrap_or_default(),
             checkout: request.checkout.map(convert::checkout),
-            agent_labels: request.agent.map(convert::agent_labels).transpose()?,
+            runner_labels: request.agent.map(convert::runner_labels).transpose()?,
             fragment_links: request
                 .fragment_links
                 .map(|list| links::read(list.links))

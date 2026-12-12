@@ -1,4 +1,4 @@
-//! The SQL of the job stats of the agents.
+//! The SQL of the job stats of the runners.
 
 use scylla_domain::identity::apps::AppId;
 use scylla_domain::projects::jobs::{DayOutcomes, Outcomes, StatsPeriod};
@@ -6,10 +6,10 @@ use scylla_domain::tenancy::workspaces::WorkspaceId;
 use scylla_extension::Tx;
 use time::Duration;
 
-/// The jobs of an agent in a period, by their end, and their durations.
+/// The jobs of a runner in a period, by their end, and their durations.
 pub(crate) struct Totals {
-    /// The agent.
-    pub(crate) agent_id: AppId,
+    /// The runner.
+    pub(crate) runner_id: AppId,
     /// The jobs by their end.
     pub(crate) outcomes: Outcomes,
     /// The median time from the start to the end.
@@ -18,12 +18,12 @@ pub(crate) struct Totals {
     pub(crate) p95: Option<Duration>,
 }
 
-/// Returns the totals of each agent of a workspace, or of `agent` only, for the jobs created
-/// in `period`. An agent with no job is not in the list.
+/// Returns the totals of each runner of a workspace, or of `runner` only, for the jobs created
+/// in `period`. A runner with no job is not in the list.
 pub(crate) async fn totals(
     tx: &mut Tx<'_>,
     workspace: WorkspaceId,
-    agent: Option<AppId>,
+    runner: Option<AppId>,
     period: StatsPeriod,
 ) -> Result<Vec<Totals>, sqlx::Error> {
     let rows = sqlx::query!(
@@ -42,7 +42,7 @@ pub(crate) async fn totals(
              AND created_at >= $3 AND created_at < $4
            GROUP BY agent_id ORDER BY agent_id"#,
         workspace.to_db(),
-        agent.map(AppId::to_db),
+        runner.map(AppId::to_db),
         period.first,
         period.end(),
     )
@@ -51,7 +51,7 @@ pub(crate) async fn totals(
     Ok(rows
         .into_iter()
         .map(|row| Totals {
-            agent_id: AppId::from_db(row.agent_id),
+            runner_id: AppId::from_db(row.agent_id),
             outcomes: outcomes(row.completed, row.failed, row.cancelled, row.orphaned),
             median: row.median.and_then(Duration::checked_seconds_f64),
             p95: row.p95.and_then(Duration::checked_seconds_f64),
@@ -59,12 +59,12 @@ pub(crate) async fn totals(
         .collect())
 }
 
-/// Returns the days with a job of each agent of a workspace, or of `agent` only, in `period`,
-/// in the order of the agents and then of the days.
+/// Returns the days with a job of each runner of a workspace, or of `runner` only, in `period`,
+/// in the order of the runners and then of the days.
 pub(crate) async fn days(
     tx: &mut Tx<'_>,
     workspace: WorkspaceId,
-    agent: Option<AppId>,
+    runner: Option<AppId>,
     period: StatsPeriod,
 ) -> Result<Vec<(AppId, DayOutcomes)>, sqlx::Error> {
     let rows = sqlx::query!(
@@ -79,7 +79,7 @@ pub(crate) async fn days(
              AND created_at >= $3 AND created_at < $4
            GROUP BY agent_id, 2 ORDER BY agent_id, 2"#,
         workspace.to_db(),
-        agent.map(AppId::to_db),
+        runner.map(AppId::to_db),
         period.first,
         period.end(),
     )

@@ -16,13 +16,13 @@ async fn a_project_role_needs_a_workspace_role(pool: PgPool) {
     let (owner, bob) = (app.user().await, app.user().await);
     let id = app.workspace_of(owner).await;
     let workspace = id.to_string();
-    let agent = app.app_in(owner, id, true).await.0.actor();
+    let runner = app.app_in(owner, id, true).await.0.actor();
     let project = app.create_project(owner, "alpha").await.unwrap();
     let viewer = Role::on("project", text(&project.id), "viewer");
 
     // when
     let alone = app.grant_role(owner, viewer, &bob.to_string()).await;
-    let to_agent = app.grant_role(owner, viewer, &agent.to_string()).await;
+    let to_runner = app.grant_role(owner, viewer, &runner.to_string()).await;
     app.grant_role(
         owner,
         Role::on("workspace", &workspace, "viewer"),
@@ -34,7 +34,7 @@ async fn a_project_role_needs_a_workspace_role(pool: PgPool) {
 
     // then
     assert_refused(alone, "NO_WORKSPACE_ROLE");
-    assert!(to_agent.is_ok(), "{to_agent:?}");
+    assert!(to_runner.is_ok(), "{to_runner:?}");
     assert!(after.is_ok(), "{after:?}");
 }
 

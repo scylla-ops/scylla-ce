@@ -1,5 +1,5 @@
 //! The tests of the labels of an App: the labels that the admins give with `SetAppLabels`, and
-//! the automatic labels that the hello of an agent gives.
+//! the automatic labels that the hello of a runner gives.
 
 use scylla_domain::identity::apps::AppHolder;
 use scylla_domain::tenancy::workspaces::Workspace;
@@ -7,7 +7,7 @@ use scylla_testkit::text;
 use sqlx::PgPool;
 use tonic::Code;
 
-use super::agents::connected;
+use super::runners::connected;
 use crate::{app, assert_code, assert_invalid_field, UNKNOWN_ID};
 
 /// An admin of the workspace replaces the labels of an App. The reads show them in their order,
@@ -96,7 +96,7 @@ async fn set_app_labels_needs_an_admin(pool: PgPool) {
     assert_code(unknown, Code::PermissionDenied);
 }
 
-/// The hello gives the automatic labels of the agent: its system, its architecture, and
+/// The hello gives the automatic labels of the runner: its system, its architecture, and
 /// `container` with a container runtime. They stay apart from the labels of the admins.
 #[sqlx::test(migrations = false)]
 async fn open_stream_gives_the_automatic_labels(pool: PgPool) {
@@ -111,11 +111,11 @@ async fn open_stream_gives_the_automatic_labels(pool: PgPool) {
     app.set_app_labels(user, &key.app, &["deploy"])
         .await
         .unwrap();
-    let agent = app.get_app(user, &key.app).await.unwrap().app.unwrap();
+    let runner = app.get_app(user, &key.app).await.unwrap().app.unwrap();
     let new = app.get_app(user, &before.app).await.unwrap().app.unwrap();
 
     // then
-    assert_eq!(agent.automatic_labels, ["linux", "x64", "container"]);
-    assert_eq!(agent.labels, ["deploy"]);
+    assert_eq!(runner.automatic_labels, ["linux", "x64", "container"]);
+    assert_eq!(runner.labels, ["deploy"]);
     assert!(new.automatic_labels.is_empty());
 }

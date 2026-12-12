@@ -30,14 +30,14 @@ fn a_job_of_the_pool_drops_from_the_queue() {
     assert_eq!(CancelReason::QueueFull.code(), "QUEUE_FULL");
 }
 
-/// A job that an agent took, a job that waits for an approval and a job that ended stay as they
+/// A job that a runner took, a job that waits for an approval and a job that ended stay as they
 /// are.
 #[test]
 fn a_job_out_of_the_pool_does_not_drop() {
     // given
     let now = OffsetDateTime::now_utc();
     let mut taken = job();
-    taken.agent_id = Some(AppId::generate());
+    taken.runner_id = Some(AppId::generate());
     let mut waiting = job();
     waiting.status = JobStatus::AwaitingApproval;
     let mut ended = job();

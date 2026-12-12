@@ -14,7 +14,7 @@ use tonic::{Request, Response, Status};
 
 use super::{convert, service};
 use crate::api::parse::{self, ToProto};
-use crate::features::identity::agents::{self, Registry};
+use crate::features::identity::runners::{self, Registry};
 use crate::features::projects::jobs::runs;
 use crate::Error;
 
@@ -37,7 +37,7 @@ pub(crate) struct AppsGrpc {
     pub(super) pool: PgPool,
     /// The access gate.
     pub(super) gate: Arc<dyn Gate>,
-    /// The open streams of the agents, for their presence.
+    /// The open streams of the runners, for their presence.
     pub(super) registry: Arc<Registry>,
 }
 
@@ -248,7 +248,7 @@ impl AppsGrpc {
     pub(super) async fn messages(&self, apps: Vec<App>) -> Result<Vec<pb::App>, Error> {
         let ids: Vec<AppId> = apps.iter().map(|app| app.id).collect();
         let held = runs::held_counts(&self.pool, &ids).await?;
-        let samples = agents::last_samples(&self.pool, &ids).await?;
+        let samples = runners::last_samples(&self.pool, &ids).await?;
         let messages = apps.into_iter().map(|app| {
             let connected = self.registry.is_connected(app.id);
             let running_jobs = held.get(&app.id).copied().unwrap_or(0);
