@@ -7,6 +7,15 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Added
+
+- The hello of a runner tells its program, the version of the program and the labels that it
+  suggests (`Host.program`, `Host.program_version`, `Host.suggested_labels`). The server checks
+  them, stores them at each hello (migration `20261028000046_runner_program`), and `GetApp` and
+  `ListApps` return them. A runner of 0.7.7 tells none. The program is a claim for display only. A
+  suggested label never places a job: an admin gives it with `SetAppLabels`. `scylla-runner` tells
+  the program `scylla-runner`.
+
 ### Changed
 
 - The agent is now the runner, in the names and in the texts: the crate and binary `scylla-runner`,

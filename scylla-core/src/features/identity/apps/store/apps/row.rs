@@ -47,6 +47,12 @@ pub(super) struct Row {
     pub(super) build: Option<String>,
     /// The start of the process of the runner.
     pub(super) started_at: Option<OffsetDateTime>,
+    /// The name of the program of the runner.
+    pub(super) program: Option<String>,
+    /// The version of the program of the runner.
+    pub(super) program_version: Option<String>,
+    /// The labels that the program of the runner suggests.
+    pub(super) suggested_labels: Vec<String>,
     /// The time of the disable.
     pub(super) disabled_at: Option<OffsetDateTime>,
     /// The labels that the admins gave.
@@ -77,6 +83,9 @@ impl Row {
             protocol: self.protocol.max(0) as u32,
             build: self.build,
             started_at: self.started_at,
+            program: self.program,
+            program_version: self.program_version,
+            suggested_labels: self.suggested_labels,
         });
         App {
             id: AppId::from_db(self.id),

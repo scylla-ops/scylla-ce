@@ -125,6 +125,7 @@ impl TestApp {
             protocol,
             build: String::new(),
             started_at: None,
+            ..Host::default()
         };
         let hello = Up::Hello(Hello {
             host: Some(host),

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE apps SET last_seen_at = now(), version = $2, os = $3, arch = $4, hostname = $5,\n                cpu_count = $6, memory_bytes = $7, capacity = $8, container_runtime = $9,\n                features = $10, protocol = $11, build = $12,\n                started_at = CASE WHEN $13::timestamptz > now() THEN now() ELSE $13 END,\n                program = $14, program_version = $15, suggested_labels = $16\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Int8",
+        "Int4",
+        "Text",
+        "TextArray",
+        "Int4",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ec511c5c9375caceb4a325397b53c4ca1a726520199f053e0afa14d152324de"
+}

@@ -123,6 +123,13 @@ pub struct Host {
     pub build: Option<String>,
     /// The start of the process of the runner, or `None` from a runner of an older version.
     pub started_at: Option<OffsetDateTime>,
+    /// The name of the program of the runner, or `None` from a runner of an older version. It is
+    /// a claim for display only.
+    pub program: Option<String>,
+    /// The version of the program of the runner, or `None` from a runner of an older version.
+    pub program_version: Option<String>,
+    /// The labels that the program suggests to the admins. A suggested label never places a job.
+    pub suggested_labels: Vec<String>,
 }
 
 impl Host {
@@ -174,8 +181,9 @@ impl Host {
     }
 
     /// Trims and checks each text (one line, at most `MAX_TEXT` characters), the features (at
-    /// most `MAX_FEATURES`, with no empty and no double one) and the capacity. A capacity of 0
-    /// gives 1, and an empty build gives none.
+    /// most `MAX_FEATURES`, with no empty and no double one), the suggested labels (as
+    /// `RunnerLabels::parse`) and the capacity. A capacity of 0 gives 1, and an empty build or
+    /// program gives none.
     pub fn parse(mut host: Host) -> Result<Self, (&'static str, DomainError)> {
         // Keep each feature one time.
         let mut features: Vec<String> = Vec::new();
@@ -193,7 +201,7 @@ impl Host {
         }
         host.features = features;
 
-        // Check each text and the capacity.
+        // Check each text, the suggested labels and the capacity.
         for (field, text) in [
             ("version", &mut host.version),
             ("os", &mut host.os),
@@ -204,6 +212,11 @@ impl Host {
         }
         host.container_runtime = optional_text(host.container_runtime, "container_runtime")?;
         host.build = optional_text(host.build, "build")?;
+        host.program = optional_text(host.program, "program")?;
+        host.program_version = optional_text(host.program_version, "program_version")?;
+        host.suggested_labels = RunnerLabels::parse(host.suggested_labels)
+            .map_err(|(_, error)| ("suggested_labels", error))?
+            .texts();
         if host.capacity > Self::MAX_CAPACITY {
             let error = DomainError::TooLarge {
                 max: Self::MAX_CAPACITY as usize,

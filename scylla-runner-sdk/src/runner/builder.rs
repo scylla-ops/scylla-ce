@@ -23,6 +23,10 @@ pub struct Runner(Arc<Inner>);
 struct Inner {
     /// The name of the program.
     program: String,
+    /// The version of the program.
+    version: String,
+    /// The labels that the runner suggests to the admins.
+    suggested_labels: Vec<String>,
     /// The hooks with their names, in the order of the registration.
     hooks: Vec<(String, Box<dyn Hook>)>,
     /// The executor of the run nodes.
@@ -59,6 +63,16 @@ impl Runner {
     /// Returns the name of the program.
     pub(crate) fn program(&self) -> &str {
         &self.0.program
+    }
+
+    /// Returns the version of the program.
+    pub(crate) fn version(&self) -> &str {
+        &self.0.version
+    }
+
+    /// Returns the labels that the runner suggests to the admins.
+    pub(crate) fn suggested_labels(&self) -> &[String] {
+        &self.0.suggested_labels
     }
 
     /// Returns `true` for the official program `scylla-runner`.
@@ -129,8 +143,7 @@ impl RunnerBuilder {
     /// Checks the program, its version and the labels, and builds the runner. With no executor,
     /// the runner uses `LocalExecutor` with no container runtime.
     pub fn build(self) -> Result<Runner, RunnerError> {
-        let (program, _, _) = self.check()?;
-        self.finish(program, LocalExecutor::new(None))
+        self.finish(LocalExecutor::new(None))
     }
 
     /// Returns the name of the program as given, before its check.
@@ -151,14 +164,11 @@ impl RunnerBuilder {
         Ok((program, version, labels))
     }
 
-    /// Builds the runner of a checked program, with this `LocalExecutor` for the default
-    /// executor. Reads the name of each hook and the container runtime one time. A panic there
-    /// gives an error.
-    pub(crate) fn finish(
-        self,
-        program: String,
-        local: LocalExecutor,
-    ) -> Result<Runner, RunnerError> {
+    /// Checks the program, its version and the labels, and builds the runner with this
+    /// `LocalExecutor` for the default executor. Reads the name of each hook and the container
+    /// runtime one time. A panic there gives an error.
+    pub(crate) fn finish(self, local: LocalExecutor) -> Result<Runner, RunnerError> {
+        let (program, version, suggested_labels) = self.check()?;
         let (hooks, make) = (self.hooks, self.executor);
         let read = std::panic::catch_unwind(AssertUnwindSafe(move || {
             let executor = make(local);
@@ -175,6 +185,8 @@ impl RunnerBuilder {
         };
         Ok(Runner(Arc::new(Inner {
             program,
+            version,
+            suggested_labels,
             hooks,
             executor,
             container_runtime,

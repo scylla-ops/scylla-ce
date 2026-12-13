@@ -11,7 +11,7 @@ use crate::jobs::{features, Git};
 use crate::runner::{Runner, Settings};
 
 /// Reads the facts of the machine, the container runtime of the executor, the features of the git
-/// that it has, and the start of the runner.
+/// that it has, the start of the runner, and its program with its version and its suggested labels.
 pub(super) fn host(
     runner: &Runner,
     settings: &Settings,
@@ -36,6 +36,9 @@ pub(super) fn host(
         protocol: RUNNER_PROTOCOL,
         build: version::BUILD.to_owned(),
         started_at: Some(started_at.into()),
+        program: runner.program().to_owned(),
+        program_version: runner.version().to_owned(),
+        suggested_labels: runner.suggested_labels().to_vec(),
     }
 }
 

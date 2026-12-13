@@ -23,8 +23,8 @@ pub(crate) async fn insert(tx: &mut Tx<'_>, id: AppId, new: &NewApp) -> Result<A
         "INSERT INTO apps (id, workspace_id, name, runner, created_by) VALUES ($1, $2, $3, $4, $5)
          RETURNING id, workspace_id, name, runner, created_by, created_at, last_seen_at, version,
                    os, arch, hostname, cpu_count, memory_bytes, capacity, container_runtime,
-                   features, protocol, build, started_at, disabled_at, labels, icon_name,
-                   icon_color, icon_image_id,
+                   features, protocol, build, started_at, program, program_version,
+                   suggested_labels, disabled_at, labels, icon_name, icon_color, icon_image_id,
                    (SELECT i.glyph FROM images i WHERE i.id = apps.icon_image_id) AS \"icon_glyph?\"",
         id.to_db(),
         new.workspace_id.to_db(),
@@ -49,8 +49,8 @@ pub(crate) async fn find(tx: &mut Tx<'_>, id: AppId) -> Result<Option<App>, sqlx
         Row,
         "SELECT id, workspace_id, name, runner, created_by, created_at, last_seen_at, version, os,
                 arch, hostname, cpu_count, memory_bytes, capacity, container_runtime, features,
-                protocol, build, started_at, disabled_at, labels, icon_name, icon_color,
-                icon_image_id,
+                protocol, build, started_at, program, program_version, suggested_labels,
+                disabled_at, labels, icon_name, icon_color, icon_image_id,
                 (SELECT i.glyph FROM images i WHERE i.id = apps.icon_image_id) AS \"icon_glyph?\"
          FROM apps WHERE id = $1",
         id.to_db(),
@@ -71,8 +71,8 @@ pub(crate) async fn list(
         Row,
         "SELECT id, workspace_id, name, runner, created_by, created_at, last_seen_at, version, os,
                 arch, hostname, cpu_count, memory_bytes, capacity, container_runtime, features,
-                protocol, build, started_at, disabled_at, labels, icon_name, icon_color,
-                icon_image_id,
+                protocol, build, started_at, program, program_version, suggested_labels,
+                disabled_at, labels, icon_name, icon_color, icon_image_id,
                 (SELECT i.glyph FROM images i WHERE i.id = apps.icon_image_id) AS \"icon_glyph?\"
          FROM apps
          WHERE workspace_id = $1
@@ -123,8 +123,8 @@ pub(crate) async fn set_disabled(
          WHERE id = $1
          RETURNING id, workspace_id, name, runner, created_by, created_at, last_seen_at, version,
                    os, arch, hostname, cpu_count, memory_bytes, capacity, container_runtime,
-                   features, protocol, build, started_at, disabled_at, labels, icon_name,
-                   icon_color, icon_image_id,
+                   features, protocol, build, started_at, program, program_version,
+                   suggested_labels, disabled_at, labels, icon_name, icon_color, icon_image_id,
                    (SELECT i.glyph FROM images i WHERE i.id = apps.icon_image_id) AS \"icon_glyph?\"",
         id.to_db(),
         disabled,
@@ -146,8 +146,8 @@ pub(crate) async fn set_labels(
         "UPDATE apps SET labels = $2 WHERE id = $1
          RETURNING id, workspace_id, name, runner, created_by, created_at, last_seen_at, version,
                    os, arch, hostname, cpu_count, memory_bytes, capacity, container_runtime,
-                   features, protocol, build, started_at, disabled_at, labels, icon_name,
-                   icon_color, icon_image_id,
+                   features, protocol, build, started_at, program, program_version,
+                   suggested_labels, disabled_at, labels, icon_name, icon_color, icon_image_id,
                    (SELECT i.glyph FROM images i WHERE i.id = apps.icon_image_id) AS \"icon_glyph?\"",
         id.to_db(),
         &labels.texts(),
@@ -163,7 +163,8 @@ pub(crate) async fn set_host(tx: &mut Tx<'_>, id: AppId, host: &Host) -> Result<
         "UPDATE apps SET last_seen_at = now(), version = $2, os = $3, arch = $4, hostname = $5,
                 cpu_count = $6, memory_bytes = $7, capacity = $8, container_runtime = $9,
                 features = $10, protocol = $11, build = $12,
-                started_at = CASE WHEN $13::timestamptz > now() THEN now() ELSE $13 END
+                started_at = CASE WHEN $13::timestamptz > now() THEN now() ELSE $13 END,
+                program = $14, program_version = $15, suggested_labels = $16
          WHERE id = $1",
         id.to_db(),
         host.version,
@@ -178,6 +179,9 @@ pub(crate) async fn set_host(tx: &mut Tx<'_>, id: AppId, host: &Host) -> Result<
         i32::try_from(host.protocol).unwrap_or(i32::MAX),
         host.build,
         host.started_at,
+        host.program,
+        host.program_version,
+        &host.suggested_labels,
     )
     .execute(&mut **tx)
     .await?;

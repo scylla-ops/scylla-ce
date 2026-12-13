@@ -85,6 +85,9 @@ fn host(host: Host) -> pb::Host {
         protocol: host.protocol,
         build: host.build.unwrap_or_default(),
         started_at: host.started_at.map(parse::timestamp),
+        program: host.program.unwrap_or_default(),
+        program_version: host.program_version.unwrap_or_default(),
+        suggested_labels: host.suggested_labels,
     }
 }
 
@@ -120,6 +123,9 @@ impl FromProto<pb::Host> for Host {
                 .map(OffsetDateTime::from_proto)
                 .transpose()
                 .map_err(|_| Invalid::at("started_at", "must be a valid time"))?,
+            program: Some(value.program),
+            program_version: Some(value.program_version),
+            suggested_labels: value.suggested_labels,
         };
         Host::parse(host).map_err(|(field, error)| Invalid::at(field, error))
     }

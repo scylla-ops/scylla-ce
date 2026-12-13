@@ -22,6 +22,9 @@ fn host(version: &str) -> Host {
         protocol: 2,
         build: None,
         started_at: None,
+        program: None,
+        program_version: None,
+        suggested_labels: Vec::new(),
     }
 }
 

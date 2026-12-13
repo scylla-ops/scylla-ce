@@ -37,14 +37,15 @@ pub(super) fn host() -> Host {
         protocol: 2,
         build: " 0123abc ".to_owned(),
         started_at: None,
+        ..Host::default()
     }
 }
 
-/// Makes a hello message.
-fn hello() -> OpenStreamRequest {
+/// Makes a hello message with this host.
+pub(super) fn hello_of(host: Host) -> OpenStreamRequest {
     OpenStreamRequest {
         message: Some(Up::Hello(Hello {
-            host: Some(host()),
+            host: Some(host),
             running_jobs: Vec::new(),
             conditional_nodes: true,
         })),
@@ -81,7 +82,7 @@ pub(super) async fn connected(
     let workspace = app.workspace_of(user).await;
     let (key, token) = app.app_in(user, workspace, true).await;
     let (sender, mut stream) = app.open_stream(&token).await.unwrap();
-    sender.send(hello()).await.unwrap();
+    sender.send(hello_of(host())).await.unwrap();
     assert!(matches!(next(&mut stream).await, Ok(Down::Welcome(_))));
     (key, sender, stream)
 }
@@ -194,7 +195,7 @@ async fn the_stream_ends_at_the_expiry_of_its_token(pool: PgPool) {
         .issue_for(&actor, Duration::from_secs(2), binding)
         .unwrap();
     let (sender, mut stream) = app.open_stream(&short.value).await.unwrap();
-    sender.send(hello()).await.unwrap();
+    sender.send(hello_of(host())).await.unwrap();
     let welcome = next(&mut stream).await;
 
     // when
@@ -214,7 +215,7 @@ async fn the_server_stops_a_stream(pool: PgPool) {
     let (key, _first_sender, mut first) = connected(&app, user).await;
     let token = app.exchange(key.assertion(60)).await.unwrap();
     let (second_sender, mut second) = app.open_stream(&token).await.unwrap();
-    second_sender.send(hello()).await.unwrap();
+    second_sender.send(hello_of(host())).await.unwrap();
     assert!(matches!(next(&mut second).await, Ok(Down::Welcome(_))));
     let (other, _other_sender, mut third) = connected(&app, user).await;
 

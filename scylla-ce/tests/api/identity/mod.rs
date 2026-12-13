@@ -32,6 +32,7 @@ mod personal_tokens;
 mod profile;
 mod provider_pictures;
 mod runner_metrics;
+mod runner_programs;
 mod runner_protocol;
 mod runner_samples;
 mod runners;

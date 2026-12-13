@@ -74,6 +74,7 @@ fn hello() -> OpenStreamRequest {
         protocol: 2,
         build: String::new(),
         started_at: None,
+        ..Host::default()
     };
     let hello = Hello {
         host: Some(host),

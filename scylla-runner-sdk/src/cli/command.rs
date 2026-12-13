@@ -37,7 +37,7 @@ impl RunnerBuilder {
             .unwrap_or_else(|error| error.format(&mut command).exit());
 
         // Run the command with the executor of `--container-runtime`.
-        let build = |runtime| self.finish(program.clone(), LocalExecutor::new(runtime));
+        let build = |runtime| self.finish(LocalExecutor::new(runtime));
         match execute(cli, command, &program, build) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => fail(&program, &error),

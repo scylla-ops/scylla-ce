@@ -7,7 +7,7 @@ use scylla_proto::pipelines::v1::JobStatus;
 use scylla_testkit::{exec_node, text, Role};
 use sqlx::PgPool;
 
-use super::runs::{connect, pipeline, runner};
+use super::runs::{connect, host, pipeline, runner};
 use crate::app;
 
 /// A runner with the role `runner` on one project, given with `Grant`, gets the job of this
@@ -36,7 +36,7 @@ async fn a_runner_of_one_project_gets_only_its_jobs(pool: PgPool) {
         .unwrap();
 
     // when
-    let mut scoped = connect(&app, key, &token, 4, "", true).await;
+    let mut scoped = connect(&app, key, &token, host(4, ""), true).await;
     let given = scoped.dispatch().await;
     let more = scoped.next(Duration::from_millis(500)).await;
     let waiting = app.get_job(owner, &beta_job).await.unwrap();

@@ -82,20 +82,12 @@ pub(super) async fn runner(
         app.grant(&[PipelineHolder::RUNNER.of(workspace, key.actor())])
             .await;
     }
-    connect(app, key, &token, capacity, runtime, true).await
+    connect(app, key, &token, host(capacity, runtime), true).await
 }
 
-/// Opens the stream of a registered runner with the values of its hello, and waits for the welcome.
-pub(super) async fn connect(
-    app: &TestApp,
-    key: TestKey,
-    token: &str,
-    capacity: u32,
-    runtime: &str,
-    conditional_nodes: bool,
-) -> Runner {
-    let (up, mut down) = app.open_stream(token).await.unwrap();
-    let host = Host {
+/// The host of a runner of 0.7.7, with a capacity and a container runtime, and no program.
+pub(super) fn host(capacity: u32, runtime: &str) -> Host {
+    Host {
         version: "1.0.0".to_owned(),
         os: "linux".to_owned(),
         arch: "x86_64".to_owned(),
@@ -104,11 +96,20 @@ pub(super) async fn connect(
         memory_bytes: 1 << 30,
         capacity,
         container_runtime: runtime.to_owned(),
-        features: Vec::new(),
         protocol: 2,
-        build: String::new(),
-        started_at: None,
-    };
+        ..Host::default()
+    }
+}
+
+/// Opens the stream of a registered runner with this host in its hello, and waits for the welcome.
+pub(super) async fn connect(
+    app: &TestApp,
+    key: TestKey,
+    token: &str,
+    host: Host,
+    conditional_nodes: bool,
+) -> Runner {
+    let (up, mut down) = app.open_stream(token).await.unwrap();
     let hello = OpenStreamRequest {
         message: Some(Up::Hello(Hello {
             host: Some(host),
@@ -117,13 +118,9 @@ pub(super) async fn connect(
         })),
     };
     up.send(hello).await.unwrap();
-    let welcome = timeout(Duration::from_secs(10), down.message())
-        .await
-        .unwrap();
-    assert!(matches!(
-        welcome.unwrap().unwrap().message,
-        Some(Down::Welcome(_))
-    ));
+    let welcome = timeout(Duration::from_secs(10), down.message()).await;
+    let welcome = welcome.unwrap().unwrap().unwrap().message;
+    assert!(matches!(welcome, Some(Down::Welcome(_))));
     Runner { key, up, down }
 }
 

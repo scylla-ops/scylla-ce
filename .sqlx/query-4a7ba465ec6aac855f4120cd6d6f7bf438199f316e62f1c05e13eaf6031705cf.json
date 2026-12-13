@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO apps (id, workspace_id, name, runner, created_by) VALUES ($1, $2, $3, $4, $5)\n         RETURNING id, workspace_id, name, runner, created_by, created_at, last_seen_at, version,\n                   os, arch, hostname, cpu_count, memory_bytes, capacity, container_runtime,\n                   features, protocol, build, started_at, disabled_at, labels, icon_name,\n                   icon_color, icon_image_id,\n                   (SELECT i.glyph FROM images i WHERE i.id = apps.icon_image_id) AS \"icon_glyph?\"",
+  "query": "UPDATE apps SET labels = $2 WHERE id = $1\n         RETURNING id, workspace_id, name, runner, created_by, created_at, last_seen_at, version,\n                   os, arch, hostname, cpu_count, memory_bytes, capacity, container_runtime,\n                   features, protocol, build, started_at, program, program_version,\n                   suggested_labels, disabled_at, labels, icon_name, icon_color, icon_image_id,\n                   (SELECT i.glyph FROM images i WHERE i.id = apps.icon_image_id) AS \"icon_glyph?\"",
   "describe": {
     "columns": [
       {
@@ -214,6 +214,39 @@
       },
       {
         "ordinal": 19,
+        "name": "program",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "apps",
+            "name": "program"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "program_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "apps",
+            "name": "program_version"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "suggested_labels",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "apps",
+            "name": "suggested_labels"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
         "name": "disabled_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -224,7 +257,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 23,
         "name": "labels",
         "type_info": "TextArray",
         "origin": {
@@ -235,7 +268,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 24,
         "name": "icon_name",
         "type_info": "Text",
         "origin": {
@@ -246,7 +279,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 25,
         "name": "icon_color",
         "type_info": "Text",
         "origin": {
@@ -257,7 +290,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 26,
         "name": "icon_image_id",
         "type_info": "Uuid",
         "origin": {
@@ -268,7 +301,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 27,
         "name": "icon_glyph?",
         "type_info": "Jsonb",
         "origin": "Expression"
@@ -277,10 +310,7 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid",
-        "Text",
-        "Bool",
-        "Uuid"
+        "TextArray"
       ]
     },
     "nullable": [
@@ -304,6 +334,9 @@
       true,
       true,
       true,
+      true,
+      false,
+      true,
       false,
       true,
       true,
@@ -311,5 +344,5 @@
       null
     ]
   },
-  "hash": "c0d7156d4a7020b2816d59db190db577d319918546d22f4e996aa6ed4acb000f"
+  "hash": "4a7ba465ec6aac855f4120cd6d6f7bf438199f316e62f1c05e13eaf6031705cf"
 }

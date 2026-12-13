@@ -3,12 +3,14 @@
 
 use std::time::Duration;
 
+use scylla_domain::projects::pipelines::PipelineHolder;
 use scylla_proto::agents::v1::open_stream_response::Message as Down;
+use scylla_proto::apps::v1::Host;
 use scylla_proto::pipelines::v1::PipelineFileFormat;
 use scylla_testkit::{exec_node, text};
 use sqlx::PgPool;
 
-use super::runs::{pipeline, runner};
+use super::runs::{connect, host, pipeline, runner};
 use crate::{app, assert_invalid_field};
 
 /// A job with labels goes only to a runner with each of them, from its host or from the admins.
@@ -44,6 +46,42 @@ async fn a_job_with_labels_goes_only_to_a_runner_with_the_labels(pool: PgPool) {
     assert_eq!(text(&dispatch.job_id), job);
     let placed = app.get_job(owner, &job).await.unwrap();
     assert_eq!(text(&placed.agent_id), prod_app);
+}
+
+/// A label that a runner suggests in its hello never places a job. The job waits until an admin
+/// gives the label with `SetAppLabels`.
+#[sqlx::test(migrations = false)]
+async fn a_suggested_label_never_places_a_job(pool: PgPool) {
+    // given
+    let app = app(pool).await;
+    let (owner, workspace, _, pipeline) = pipeline(&app, vec![exec_node("deploy", &[])]).await;
+    let version = app.get_pipeline(owner, &pipeline).await.unwrap().version;
+    app.set_pipeline_labels(owner, &pipeline, version, &["deploy"])
+        .await
+        .unwrap();
+    let (key, token) = app.app_in(owner, workspace, true).await;
+    app.grant(&[PipelineHolder::RUNNER.of(workspace, key.actor())])
+        .await;
+    let suggesting = Host {
+        suggested_labels: vec!["deploy".to_owned()],
+        ..host(1, "")
+    };
+    let mut runner = connect(&app, key, &token, suggesting, true).await;
+
+    // when
+    let job = text(&app.run_pipeline(owner, &pipeline).await.unwrap().id).to_owned();
+    let early = runner.next(Duration::from_millis(500)).await;
+    let waiting = app.get_job(owner, &job).await.unwrap();
+    let runner_app = runner.key.app.clone();
+    app.set_app_labels(owner, &runner_app, &["deploy"])
+        .await
+        .unwrap();
+    let dispatch = runner.dispatch().await;
+
+    // then
+    assert!(!matches!(early, Some(Down::Dispatch(_))), "{early:?}");
+    assert_eq!(waiting.waiting_reason, "NO_AGENT_WITH_LABELS");
+    assert_eq!(text(&dispatch.job_id), job);
 }
 
 /// A pipeline gets its labels with its creation, so its first job already asks them.
