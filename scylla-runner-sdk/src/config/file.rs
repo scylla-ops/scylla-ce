@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::runner::RunnerError;
 
 /// What the runner keeps after its join. The private key never leaves this file.
+#[non_exhaustive]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct RunnerConfig {
     /// The URL of the server, for example `https://scylla.example.com`.

@@ -32,7 +32,7 @@ pub use integrations::{
 };
 pub use logs::Logs;
 pub use mail::Mailbox;
-pub use nodes::{case, exec_node, literal, merge_node, output, rule, switch_node, var};
+pub use nodes::{case, exec_node, literal, merge_node, output, rule, shell_node, switch_node, var};
 pub use platform::{local_relay, Legacy};
 pub use rpc::{id, text, with_token};
 pub use smtp::{Relayed, SmtpRelay};

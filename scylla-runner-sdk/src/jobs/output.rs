@@ -1,15 +1,16 @@
-//! The output of an attempt: each line, with the values of the secrets masked, goes to the
-//! server in batches.
+//! The output of a node: each line, with the values of the secrets masked, goes to the server in
+//! batches.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use prost_types::Timestamp;
 use scylla_proto::pipelines::v1::{LogLine, LogStream};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use super::events::{self, Outbox};
+use crate::extend::Log;
 
 /// The most lines in one batch.
 const BATCH: usize = 500;
@@ -20,38 +21,50 @@ const FLUSH: Duration = Duration::from_millis(200);
 /// The longest line, in bytes.
 const MAX_LINE: usize = 64 << 10;
 
+/// The start of a line of the runner itself.
+pub(crate) const REPORT: &str = "scylla-runner: ";
+
 /// The shortest value that the runner masks.
 const MIN_MASK: usize = 4;
 
-/// The batches of the lines of one attempt.
-pub(super) struct Sink {
+/// The batches of the lines of one node.
+pub(crate) struct Sink {
     /// The lines to batch.
-    lines: Option<mpsc::Sender<LogLine>>,
+    lines: mpsc::Sender<LogLine>,
+    /// Tells the task to send the last batch.
+    done: oneshot::Sender<()>,
     /// The task that sends the batches.
     task: JoinHandle<()>,
 }
 
 impl Sink {
     /// Starts the task that batches the lines of a node of a job.
-    pub(super) fn start(outbox: Outbox, job: String, node: String) -> Self {
+    pub(crate) fn start(outbox: Outbox, job: String, node: String) -> Self {
         let (lines, mut input) = mpsc::channel::<LogLine>(BATCH * 2);
+        let (done, mut finished) = oneshot::channel();
         let task = tokio::spawn(async move {
             let mut batch = Vec::new();
             loop {
-                // Add the lines until the batch is full or the wait ends.
-                let line = if batch.is_empty() {
-                    input.recv().await
-                } else {
-                    match tokio::time::timeout(FLUSH, input.recv()).await {
-                        Ok(line) => line,
-                        Err(_) => {
-                            events::logs(&outbox, &job, &node, std::mem::take(&mut batch)).await;
-                            continue;
-                        }
+                // Add the lines until the batch is full, the wait ends, or the sink finishes.
+                let wait = (!batch.is_empty()).then_some(FLUSH);
+                tokio::select! {
+                    line = input.recv() => {
+                        let Some(line) = line else { break };
+                        batch.push(line);
                     }
-                };
-                let Some(line) = line else { break };
-                batch.push(line);
+                    () = flush(wait) => {
+                        events::logs(&outbox, &job, &node, std::mem::take(&mut batch)).await;
+                    }
+                    _ = &mut finished => {
+                        while let Ok(line) = input.try_recv() {
+                            batch.push(line);
+                            if batch.len() >= BATCH {
+                                events::logs(&outbox, &job, &node, std::mem::take(&mut batch)).await;
+                            }
+                        }
+                        break;
+                    }
+                }
                 if batch.len() >= BATCH {
                     events::logs(&outbox, &job, &node, std::mem::take(&mut batch)).await;
                 }
@@ -62,62 +75,61 @@ impl Sink {
                 events::logs(&outbox, &job, &node, batch).await;
             }
         });
-        Self {
-            lines: Some(lines),
-            task,
-        }
+        Self { lines, done, task }
     }
 
     /// Returns a sender of lines.
-    pub(super) fn lines(&self) -> mpsc::Sender<LogLine> {
-        self.lines.clone().expect("a sink that did not finish")
+    pub(crate) fn lines(&self) -> mpsc::Sender<LogLine> {
+        self.lines.clone()
     }
 
-    /// Sends the last batch, and ends the task.
-    pub(super) async fn finish(mut self) {
-        self.lines.take();
+    /// Sends the lines that wait, and ends the task. A line that comes later is lost.
+    pub(crate) async fn finish(self) {
+        drop(self.lines);
+        let _ = self.done.send(());
         let _ = self.task.await;
+    }
+}
+
+/// Waits for the end of the wait of a batch, or for ever with no batch.
+async fn flush(wait: Option<Duration>) {
+    match wait {
+        Some(wait) => tokio::time::sleep(wait).await,
+        None => std::future::pending().await,
     }
 }
 
 /// Sends a line of the runner itself in the logs of a node, because a process that does not start
 /// writes nothing.
 pub(super) async fn report(outbox: &Outbox, job: &str, node: &str, text: &str) {
-    let line = LogLine {
-        stream: LogStream::Stderr.into(),
-        text: cut(format!("scylla-runner: {text}")),
-        at: Some(now()),
-    };
+    let line = line(LogStream::Stderr, format!("{REPORT}{text}"));
     events::logs(outbox, job, node, vec![line]).await;
 }
 
-/// Reads the lines of a pipe until its end, and sends them masked.
-pub(super) fn read<R>(
-    pipe: R,
-    stream: LogStream,
-    masks: Vec<String>,
-    sink: mpsc::Sender<LogLine>,
-) -> JoinHandle<()>
+/// Makes a line of now, cut at 64 KiB.
+pub(crate) fn line(stream: LogStream, text: String) -> LogLine {
+    LogLine {
+        stream: stream.into(),
+        text: cut(text),
+        at: Some(now()),
+    }
+}
+
+/// Reads the lines of a pipe until its end, and writes them to a log.
+pub(super) fn read<R>(pipe: R, stream: LogStream, log: Log) -> JoinHandle<()>
 where
     R: AsyncRead + Unpin + Send + 'static,
 {
     tokio::spawn(async move {
         let mut lines = BufReader::new(pipe).lines();
         while let Ok(Some(text)) = lines.next_line().await {
-            let line = LogLine {
-                stream: stream.into(),
-                text: cut(mask(text, &masks)),
-                at: Some(now()),
-            };
-            if sink.send(line).await.is_err() {
-                break;
-            }
+            log.write(stream, &text).await;
         }
     })
 }
 
 /// Replaces each value of a secret of 4 characters or more with `***`.
-pub(super) fn mask(mut text: String, masks: &[String]) -> String {
+pub(crate) fn mask(mut text: String, masks: &[String]) -> String {
     for value in masks.iter().filter(|value| value.len() >= MIN_MASK) {
         if text.contains(value.as_str()) {
             text = text.replace(value.as_str(), "***");

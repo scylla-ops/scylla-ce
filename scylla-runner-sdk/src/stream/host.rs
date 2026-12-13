@@ -8,11 +8,12 @@ use scylla_proto::version;
 use super::machine::Machine;
 use super::protocol::RUNNER_PROTOCOL;
 use crate::jobs::{features, Git};
-use crate::runner::Settings;
+use crate::runner::{Runner, Settings};
 
-/// Reads the facts of the machine, the features of the git that it has, and the start of the
-/// runner.
+/// Reads the facts of the machine, the container runtime of the executor, the features of the git
+/// that it has, and the start of the runner.
 pub(super) fn host(
+    runner: &Runner,
     settings: &Settings,
     git: Option<Git>,
     machine: &mut Machine,
@@ -30,7 +31,7 @@ pub(super) fn host(
         cpu_count,
         memory_bytes: machine.memory(),
         capacity: settings.capacity,
-        container_runtime: settings.container_runtime.clone().unwrap_or_default(),
+        container_runtime: runner.container_runtime().unwrap_or_default().to_owned(),
         features: features(git),
         protocol: RUNNER_PROTOCOL,
         build: version::BUILD.to_owned(),

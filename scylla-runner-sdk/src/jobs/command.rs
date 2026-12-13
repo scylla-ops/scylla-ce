@@ -1,20 +1,23 @@
 //! The command of an attempt: a process or a container, with a clean environment and an empty
 //! output file.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use scylla_proto::agents::v1::{dispatch_node, DispatchNode};
-use scylla_proto::pipelines::v1::Shell;
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
-use super::step::NodeContext;
+use crate::extend::{Attempt, Job, Shell, Step};
 
 /// The variables of the runner that a Windows program needs to start.
 #[cfg(windows)]
 const SYSTEM: [&str; 6] = ["SystemRoot", "windir", "ComSpec", "PATHEXT", "TEMP", "TMP"];
 
+/// The variable of the output file of a node.
+const OUTPUT: &str = "SCYLLA_OUTPUT";
+
 /// The variables that tell the program of a container runtime where its daemon is. The program
-/// gets their values, and the container gets only the names of `base_names` and of the node.
+/// gets their values, and the container gets only the names of the variables of the attempt.
 const RUNTIME: [&str; 4] = [
     "DOCKER_HOST",
     "DOCKER_CONFIG",
@@ -25,95 +28,138 @@ const RUNTIME: [&str; 4] = [
 /// Makes the command of an attempt: a process in the work folder, or a container with the work
 /// folder in `/work`. The environment has only the base variables and the variables of the node.
 pub(super) async fn build(
-    context: &NodeContext,
-    node: &DispatchNode,
-    name: &str,
+    job: &Job,
+    runtime: Option<&str>,
+    attempt: &Attempt,
 ) -> Result<Command, String> {
     // Find the work folder, empty the output file, and write a script to a file.
-    let work = context.dir.join(&node.working_dir);
+    let node = &attempt.node;
+    let work = job.dir.join(&node.working_dir);
+    inside_job(&job.dir, &work).await?;
     tokio::fs::create_dir_all(&work)
         .await
         .map_err(|error| format!("the work folder: {error}"))?;
-    let out = output_file(&context.dir, &node.id);
+    inside_job(&job.dir, &work).await?;
+    let out = output_file(&job.dir, node.id());
     let failed = |error: std::io::Error| format!("the output file: {error}");
-    tokio::fs::create_dir_all(out.parent().unwrap_or(&context.dir))
-        .await
-        .map_err(failed)?;
-    tokio::fs::write(&out, b"").await.map_err(failed)?;
-    let script = match &node.step {
-        Some(dispatch_node::Step::Script(script)) => {
-            let file = format!(".scylla/{}.sh", node.id);
-            tokio::fs::write(context.dir.join(&file), &script.source)
+    real_folder(&job.dir.join(".scylla")).await?;
+    match tokio::fs::create_dir(out.parent().unwrap_or(&job.dir)).await {
+        Err(error) if error.kind() != ErrorKind::AlreadyExists => return Err(failed(error)),
+        _ => real_folder(out.parent().unwrap_or(&job.dir)).await?,
+    }
+    new_file(&out, b"").await.map_err(failed)?;
+    let (argv, script) = match &node.step {
+        Step::Script { shell, source } => {
+            let file = format!(".scylla/{}.sh", node.id());
+            new_file(&job.dir.join(&file), source.as_bytes())
                 .await
                 .map_err(|error| format!("the script: {error}"))?;
-            let shell = match script.shell() {
+            let shell = match shell {
                 Shell::Bash => vec!["bash", "-o", "pipefail", "-e"],
-                Shell::Sh | Shell::Unspecified => vec!["sh", "-e"],
+                _ => vec!["sh", "-e"],
             };
-            Some((shell, file))
+            (shell.into_iter().map(str::to_owned).collect(), Some(file))
         }
-        _ => None,
-    };
-    let argv: Vec<String> = match (&node.step, &script) {
-        (Some(dispatch_node::Step::Exec(exec)), _) => exec.argv.clone(),
-        (_, Some((shell, _))) => shell.iter().map(|part| (*part).to_owned()).collect(),
+        Step::Program { argv } if !argv.is_empty() => (argv.clone(), None),
         _ => return Err("the node has no step".to_owned()),
     };
 
     // Build a process, or a container of the image.
-    let mut command = match (&node.container, &context.runtime) {
+    let mut command = match (&node.image, runtime) {
         (None, _) => {
             let mut command = Command::new(&argv[0]);
             command.args(&argv[1..]).current_dir(&work);
-            if let Some((_, file)) = &script {
-                command.arg(context.dir.join(file));
+            if let Some(file) = &script {
+                command.arg(job.dir.join(file));
             }
             command
         }
-        (Some(container), Some(runtime)) => {
+        (Some(image), _) if !valid_image(image) => return Err("the image is not valid".to_owned()),
+        (Some(image), Some(runtime)) => {
             let mut command = Command::new(runtime);
-            let mount = format!("{}:/work", context.dir.display());
-            let workdir = format!("/work/{}", node.working_dir);
-            command.args(["run", "--rm", "--name", name, "-v", &mount, "-w", &workdir]);
-            for var in base_names()
-                .into_iter()
-                .chain(node.env.iter().map(|var| var.name.as_str()))
+            let mount = format!("{}:/work", job.dir.display());
+            let parts: Vec<_> = node
+                .working_dir
+                .iter()
+                .map(|part| part.to_string_lossy())
+                .collect();
+            let workdir = format!("/work/{}", parts.join("/"));
+            command.args([
+                "run",
+                "--rm",
+                "--name",
+                &attempt.name,
+                "-v",
+                &mount,
+                "-w",
+                &workdir,
+            ]);
+            for var in attempt
+                .env
+                .iter()
+                .map(|var| var.name.as_str())
+                .chain([OUTPUT])
             {
                 command.args(["-e", var]);
             }
-            command.arg(&container.image).args(&argv);
-            if let Some((_, file)) = &script {
+            command.arg(image).args(&argv);
+            if let Some(file) = &script {
                 command.arg(format!("/work/{file}"));
             }
             command
         }
         (Some(_), None) => return Err("the runner has no container runtime".to_owned()),
     };
-    environment(&mut command, context, node);
+    environment(&mut command, job, attempt);
     Ok(command)
 }
 
-/// The names of the base variables that a container gets.
-fn base_names() -> Vec<&'static str> {
-    vec![
-        "CI",
-        "SCYLLA_JOB_ID",
-        "SCYLLA_NODE_ID",
-        "SCYLLA_PIPELINE_ID",
-        "SCYLLA_PROJECT_ID",
-        "SCYLLA_OUTPUT",
-    ]
+/// Fails when the deepest part of `work` that exists is outside the folder of the job, after
+/// the links.
+async fn inside_job(dir: &Path, work: &Path) -> Result<(), String> {
+    let mut existing = work;
+    while tokio::fs::symlink_metadata(existing).await.is_err() {
+        match existing.parent() {
+            Some(parent) => existing = parent,
+            None => break,
+        }
+    }
+    let real = tokio::try_join!(
+        tokio::fs::canonicalize(existing),
+        tokio::fs::canonicalize(dir)
+    );
+    match real {
+        Ok((real, dir)) if real.starts_with(&dir) => Ok(()),
+        Ok(_) => Err("the work folder is outside the folder of the job".to_owned()),
+        Err(error) => Err(format!("the work folder: {error}")),
+    }
 }
 
-/// Returns the base variables of a node of the job: its job, its node, its pipeline and its
-/// project. A switch reads them too.
-pub(super) fn base(context: &NodeContext, node: &str) -> [(&'static str, String); 4] {
-    [
-        ("SCYLLA_JOB_ID", context.job.clone()),
-        ("SCYLLA_NODE_ID", node.to_owned()),
-        ("SCYLLA_PIPELINE_ID", context.pipeline.clone()),
-        ("SCYLLA_PROJECT_ID", context.project.clone()),
-    ]
+/// Fails when a folder of the runner in the job is a link, or is not a folder.
+async fn real_folder(path: &Path) -> Result<(), String> {
+    match tokio::fs::symlink_metadata(path).await {
+        Ok(metadata) if metadata.is_dir() => Ok(()),
+        _ => Err(format!("{} is not a folder", path.display())),
+    }
+}
+
+/// Writes a new file. It first removes a file or a link at the path, so that the write never
+/// follows a link.
+async fn new_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    match tokio::fs::remove_file(path).await {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut options = tokio::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    let mut file = options.open(path).await?;
+    file.write_all(bytes).await?;
+    file.flush().await
+}
+
+/// Returns `false` for an image that the container runtime reads as an option.
+pub(super) fn valid_image(image: &str) -> bool {
+    !image.starts_with('-')
 }
 
 /// Returns the output file of a node in the folder of a job: `.scylla/out/<node>`.
@@ -121,11 +167,10 @@ pub(super) fn output_file(dir: &Path, node: &str) -> PathBuf {
     dir.join(".scylla").join("out").join(node)
 }
 
-/// Sets a clean environment: the path, a home in the work folder, the base variables of the
-/// job, the output file, then the variables of the node. On Windows, it keeps the system
-/// variables and puts the user profile in the work folder too. A container step also keeps the
-/// settings of its runtime.
-fn environment(command: &mut Command, context: &NodeContext, node: &DispatchNode) {
+/// Sets a clean environment: the path, a home in the work folder, the output file, then the
+/// variables of the attempt. On Windows, it keeps the system variables and puts the user profile
+/// in the work folder too. A container step also keeps the settings of its runtime.
+fn environment(command: &mut Command, job: &Job, attempt: &Attempt) {
     command.env_clear();
     #[cfg(windows)]
     {
@@ -134,25 +179,24 @@ fn environment(command: &mut Command, context: &NodeContext, node: &DispatchNode
                 command.env(name, value);
             }
         }
-        command.env("USERPROFILE", &context.dir);
+        command.env("USERPROFILE", &job.dir);
     }
     let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".to_owned());
     command
         .env("PATH", path)
-        .env("HOME", &context.dir)
+        .env("HOME", &job.dir)
         .env("LANG", "C.UTF-8")
         .env("LC_ALL", "C.UTF-8")
-        .env("TERM", "dumb")
-        .env("CI", "true")
-        .envs(base(context, &node.id));
-    if node.container.is_some() {
-        command.env("SCYLLA_OUTPUT", format!("/work/.scylla/out/{}", node.id));
+        .env("TERM", "dumb");
+    let node = attempt.node.id();
+    if attempt.node.image.is_some() {
+        command.env(OUTPUT, format!("/work/.scylla/out/{node}"));
         runtime_settings(command);
     } else {
-        let file = output_file(&context.dir, &node.id);
-        command.env("SCYLLA_OUTPUT", std::path::absolute(&file).unwrap_or(file));
+        let file = output_file(&job.dir, node);
+        command.env(OUTPUT, std::path::absolute(&file).unwrap_or(file));
     }
-    for var in &node.env {
+    for var in &attempt.env {
         command.env(&var.name, &var.value);
     }
 }
@@ -172,3 +216,6 @@ fn runtime_settings(command: &mut Command) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -49,7 +49,6 @@ impl Life {
         if self.limit.is_none_or(|current| limit < current) {
             let seconds = limit.as_secs();
             tracing::info!(
-                target: "scylla_runner::stream::life",
                 seconds,
                 "the streams end at a fixed age: the runner now closes them before it"
             );

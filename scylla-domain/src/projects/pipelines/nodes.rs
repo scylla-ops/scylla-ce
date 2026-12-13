@@ -206,6 +206,10 @@ impl Node {
                 let error = DomainError::TooLong { max: 255 };
                 return Err(NodeError::at(format!("{at}.container.image"), error));
             }
+            if image.starts_with('-') {
+                let error = DomainError::NotAnImageName;
+                return Err(NodeError::at(format!("{at}.container.image"), error));
+            }
         }
         Ok(self)
     }

@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use scylla_runner_sdk::RunnerError;
+use super::args::RunArgs;
+use super::command::{run, runtime};
+use crate::runner::{Runner, RunnerError};
 use tokio::sync::oneshot;
 use tracing_appender::rolling::{Builder, Rotation};
 use windows_service::service::{
@@ -16,41 +18,39 @@ use windows_service::service::{
 use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
 use windows_service::{define_windows_service, service_dispatcher};
 
-use crate::RunArgs;
-
 /// The name of the service.
 const NAME: &str = "ScyllaRunner";
 
 /// The number of daily log files that stay.
 const LOG_FILES: usize = 7;
 
-/// The file of the runner and the options of `run`, for the main function of the service.
-static START: Mutex<Option<(PathBuf, RunArgs)>> = Mutex::new(None);
+/// The runner, its file and the options of `run`, for the main function of the service.
+static START: Mutex<Option<(Runner, PathBuf, RunArgs)>> = Mutex::new(None);
 
 define_windows_service!(ffi_service_main, service_main);
 
 /// Gives this process to the service control manager, which then calls the main function of
 /// the service. Returns after the stop of the service.
-pub(crate) fn start(config: PathBuf, args: RunArgs) -> Result<(), RunnerError> {
+pub(super) fn start(runner: Runner, config: PathBuf, args: RunArgs) -> Result<(), RunnerError> {
     if let Ok(mut start) = START.lock() {
-        *start = Some((config, args));
+        *start = Some((runner, config, args));
     }
     service_dispatcher::start(NAME, ffi_service_main).map_err(system)
 }
 
 /// The main function of the service.
 fn service_main(_arguments: Vec<OsString>) {
-    let Some((config, args)) = START.lock().ok().and_then(|mut start| start.take()) else {
+    let Some((runner, config, args)) = START.lock().ok().and_then(|mut start| start.take()) else {
         return;
     };
-    if let Err(error) = serve(&config, args) {
+    if let Err(error) = serve(&runner, &config, args) {
         tracing::error!(%error, "the service stopped");
     }
 }
 
 /// Tells the service control manager that the service runs, runs the jobs until a stop of the
 /// service or a shutdown, then tells it that the service stopped.
-fn serve(config: &Path, args: RunArgs) -> Result<(), RunnerError> {
+fn serve(runner: &Runner, config: &Path, args: RunArgs) -> Result<(), RunnerError> {
     logs(config)?;
     let (stop, stopped) = oneshot::channel();
     let stop = Mutex::new(Some(stop));
@@ -72,7 +72,7 @@ fn serve(config: &Path, args: RunArgs) -> Result<(), RunnerError> {
     let stopped = async {
         let _ = stopped.await;
     };
-    let result = crate::runtime()?.block_on(crate::run(config, args, stopped));
+    let result = runtime()?.block_on(run(runner, config, args, stopped));
     let exit = u32::from(result.is_err());
     let end = state(ServiceState::Stopped, ServiceControlAccept::empty(), exit);
     status.set_service_status(end).map_err(system)?;

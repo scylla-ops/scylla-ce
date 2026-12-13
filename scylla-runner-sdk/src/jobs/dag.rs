@@ -1,23 +1,21 @@
-//! The run of one job: the runner fetches its code, waits until each need of a node ended, then
-//! runs the node if its needs are open, else skips it. A failure that no `error` need takes stops
-//! the job.
+//! The order of the nodes of a job: the runner waits until each need of a node ended, then runs
+//! the node if its needs are open, else skips it. A failure that no `error` need takes stops the
+//! job.
 
 mod needs;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::process::Stdio;
 
-use scylla_proto::agents::v1::{dispatch_node, Dispatch, DispatchEnv, DispatchNode, EventKind};
-use tokio::process::Command;
+use scylla_proto::agents::v1::{dispatch_node, DispatchEnv, DispatchNode, EventKind};
 use tokio::sync::watch;
-use tokio::task::JoinSet;
+use tokio::task::{Id, JoinError, JoinSet};
 
-use super::checkout::{self, Failure, Git};
-use super::events::{self, Event, Outbox};
-use super::step::{self, NodeContext, Outcome};
+use super::call;
+use super::context::JobContext;
+use super::events::Event;
+use super::node;
 use super::switch;
-use crate::runner::Settings;
+use crate::extend::Outcome;
 use needs::{ended, errors, routed, runs};
 
 /// The state of a node in the run.
@@ -35,89 +33,15 @@ enum State {
     Skipped,
 }
 
-/// Runs a job until its end, then deletes its work folder. A failed checkout fails the job before
-/// the first node. A stop of the server ends it with no more event.
-pub(super) async fn run(
-    dispatch: Dispatch,
-    settings: &Settings,
-    git: Option<Git>,
-    outbox: &Outbox,
-    mut stopped: watch::Receiver<bool>,
-) {
-    // Make the work folder, then start the job.
-    let job = dispatch.job_id.map(|id| id.value).unwrap_or_default();
-    let dir = settings.workspace_root.join(&job);
-    if let Err(error) = tokio::fs::create_dir_all(dir.join(".scylla")).await {
-        let event = Event {
-            error: format!("the work folder: {error}"),
-            ..Event::default()
-        };
-        events::send(outbox, &job, EventKind::JobFailed, event).await;
-        return;
-    }
-    events::send(outbox, &job, EventKind::JobStarted, Event::default()).await;
-
-    // Fetch the code, then run the nodes in the order of their needs.
-    let image = dispatch.nodes.iter().find_map(|node| {
-        node.container
-            .as_ref()
-            .map(|container| container.image.clone())
-    });
-    let context = NodeContext {
-        job: job.clone(),
-        pipeline: dispatch.pipeline_id.map(|id| id.value).unwrap_or_default(),
-        project: dispatch.project_id.map(|id| id.value).unwrap_or_default(),
-        dir: dir.clone(),
-        runtime: settings.container_runtime.clone(),
-        outbox: outbox.clone(),
-    };
-    let fetched = match &dispatch.checkout {
-        Some(spec) => checkout::run(spec, git, &dir, &job, outbox, stopped.clone()).await,
-        None => Ok(()),
-    };
-    let (failure, cancelled) = match fetched {
-        Ok(()) => drive(dispatch.nodes, &context, &mut stopped).await,
-        Err(Failure::Failed(error)) => {
-            for node in &dispatch.nodes {
-                skip(&context, &node.id).await;
-            }
-            (Some(format!("the checkout failed: {error}")), false)
-        }
-        Err(Failure::Halted) => (None, true),
-    };
-
-    // Report the end, unless the server stopped the job.
-    if !cancelled {
-        match failure {
-            Some(error) => {
-                let event = Event {
-                    error,
-                    ..Event::default()
-                };
-                events::send(outbox, &job, EventKind::JobFailed, event).await;
-            }
-            None => events::send(outbox, &job, EventKind::JobCompleted, Event::default()).await,
-        }
-    }
-    if !settings.keep_workspace {
-        let runtime = settings.container_runtime.as_deref();
-        remove(dir, runtime.zip(image.as_deref())).await;
-    }
-}
-
-/// Starts the ready nodes until each node ended. Returns the first failure, and `true` if the
-/// server stopped the job.
-async fn drive(
-    nodes: Vec<DispatchNode>,
-    context: &NodeContext,
-    stopped: &mut watch::Receiver<bool>,
-) -> (Option<String>, bool) {
+/// Starts the ready nodes until each node ended. Returns the outcome of the nodes: the first
+/// failure, or `Stopped` after a cancel.
+pub(super) async fn drive(nodes: &[DispatchNode], context: &JobContext) -> Outcome {
     let (halt, halted) = watch::channel(false);
     let mut states: HashMap<String, State> = nodes
         .iter()
         .map(|node| (node.id.clone(), State::Pending))
         .collect();
-    let mut running = JoinSet::new();
+    let (mut running, mut tasks) = (JoinSet::new(), HashMap::new());
     let (mut failure, mut halting, mut cancelled) = (None, false, false);
     loop {
         // Start or skip each node whose needs ended, until a halt or a stop.
@@ -128,9 +52,9 @@ async fn drive(
             });
             let Some(node) = ready else { break };
             let state = match runs(node, &states) {
-                true => begin(context, node, &states, &mut running, &halted).await,
+                true => begin(context, node, &states, (&mut running, &mut tasks), &halted).await,
                 false => {
-                    skip(context, &node.id).await;
+                    context.skip(&node.id).await;
                     State::Skipped
                 }
             };
@@ -145,54 +69,79 @@ async fn drive(
             break;
         }
 
-        // Wait for the end of a node, or for a stop of the server.
+        // Wait for the end of a node, or for a cancel of the job.
         tokio::select! {
             ended = running.join_next() => {
-                let Some(Ok((id, outcome))) = ended else { continue };
+                let (id, outcome) = match ended {
+                    Some(Ok(ended)) => ended,
+                    Some(Err(error)) => lost(context, &mut tasks, error).await,
+                    None => continue,
+                };
                 let state = match outcome {
-                    Outcome::Completed => State::Completed(Vec::new()),
                     Outcome::Failed(error) => {
                         failure.get_or_insert(format!("the node {id} failed: {error}"));
-                        if !routed(&nodes, &id) {
+                        if !routed(nodes, &id) {
                             halting = true;
                             let _ = halt.send(true);
                         }
                         State::Failed(error)
                     }
-                    Outcome::Halted => {
-                        if !cancelled {
-                            skip(context, &id).await;
-                        }
+                    Outcome::Stopped => {
+                        context.skip(&id).await;
                         State::Skipped
                     }
+                    _ => State::Completed(Vec::new()),
                 };
                 states.insert(id, state);
             }
-            _ = stopped.changed() => {
-                cancelled = *stopped.borrow();
-                let _ = halt.send(cancelled);
-            }
+            _ = call::cancelled(&context.cancel), if !cancelled => cancelled = true,
         }
     }
 
     // Skip the nodes that did not start after a failure that stops the job.
-    if halting && !cancelled {
-        for node in &nodes {
+    if halting {
+        for node in nodes {
             if states[&node.id] == State::Pending {
-                skip(context, &node.id).await;
+                context.skip(&node.id).await;
             }
         }
     }
-    (failure, cancelled)
+    match (cancelled || context.is_cancelled(), failure) {
+        (true, _) => Outcome::Stopped,
+        (false, Some(error)) => Outcome::Failed(error),
+        (false, None) => Outcome::Completed,
+    }
+}
+
+/// Fails the node of a task that ended with no outcome, for example after a panic outside the
+/// calls of the hooks and of the executor. Returns the node and its outcome.
+async fn lost(
+    context: &JobContext,
+    tasks: &mut HashMap<Id, String>,
+    error: JoinError,
+) -> (String, Outcome) {
+    let id = tasks.remove(&error.id()).unwrap_or_default();
+    let reason = match error.try_into_panic() {
+        Ok(payload) => format!("the node panicked: {}", call::message(payload.as_ref())),
+        Err(error) => format!("the node stopped: {error}"),
+    };
+    let error = context.log.hide(&reason);
+    let event = Event {
+        node: &id,
+        error: error.clone(),
+        ..Event::default()
+    };
+    context.send(EventKind::NodeFailed, event).await;
+    (id, Outcome::Failed(error))
 }
 
 /// Starts a node: a switch and a merge end at once, and a run node starts in a task. A node with
 /// an open `error` need gets `SCYLLA_ERROR`. Returns the new state of the node.
 async fn begin(
-    context: &NodeContext,
+    context: &JobContext,
     node: &DispatchNode,
     states: &HashMap<String, State>,
-    running: &mut JoinSet<(String, Outcome)>,
+    (running, tasks): (&mut JoinSet<(String, Outcome)>, &mut HashMap<Id, String>),
     halted: &watch::Receiver<bool>,
 ) -> State {
     let mut node = node.clone();
@@ -215,52 +164,11 @@ async fn begin(
             State::Completed(Vec::new())
         }
         _ => {
-            let (context, halted) = (context.clone(), halted.clone());
-            running
-                .spawn(async move { (node.id.clone(), step::node(&context, &node, halted).await) });
+            let (context, halted, id) = (context.clone(), halted.clone(), node.id.clone());
+            let task = running
+                .spawn(async move { (node.id.clone(), node::run(&context, &node, halted).await) });
+            tasks.insert(task.id(), id);
             State::Running
         }
-    }
-}
-
-/// Sends the skip of a node.
-async fn skip(context: &NodeContext, node: &str) {
-    let event = Event {
-        node,
-        ..Event::default()
-    };
-    events::send(&context.outbox, &context.job, EventKind::NodeSkipped, event).await;
-}
-
-/// Deletes the work folder of a job. A container can write files that this user cannot delete, so
-/// after a failure a container of the same image empties the folder. A failure goes to the log.
-async fn remove(dir: PathBuf, container: Option<(&str, &str)>) {
-    if tokio::fs::remove_dir_all(&dir).await.is_ok() {
-        return;
-    }
-    if let Some((runtime, image)) = container {
-        let mount = format!("{}:/work", dir.display());
-        let emptied = Command::new(runtime)
-            .args(["run", "--rm", "-v", &mount, "--entrypoint", "find", image])
-            .args(["/work", "-mindepth", "1", "-delete"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .await;
-        if let Err(error) = emptied {
-            tracing::warn!(
-                target: "scylla_runner::jobs::dag",
-                %error,
-                "the container that empties a work folder did not start"
-            );
-        }
-    }
-    if let Err(error) = tokio::fs::remove_dir_all(&dir).await {
-        tracing::warn!(
-            target: "scylla_runner::jobs::dag",
-            %error,
-            dir = %dir.display(),
-            "the work folder of a job stays"
-        );
     }
 }

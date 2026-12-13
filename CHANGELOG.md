@@ -18,6 +18,11 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
   when the new one does not exist. `install.sh --update` and `install.ps1 -Update` replace an old
   install and keep its join. The protos, the database, the role key `agent`, the key `agent` of a
   pipeline file and the volume of the image do not change.
+- The log lines of the runner process have the targets of the modules of `scylla-runner-sdk`, for
+  example `scylla_runner_sdk::stream::session`, and no longer `scylla_runner::...`. Change a
+  `RUST_LOG` filter on `scylla_runner` to `scylla_runner_sdk`.
+- The server accepts the log lines of the node `.runner` for each job: the lines of the hooks and
+  the executor of a runner.
 
 ### Fixed
 

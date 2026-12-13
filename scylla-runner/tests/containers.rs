@@ -99,15 +99,10 @@ async fn run_container_step(app: &TestApp, owner: ActorId) -> Job {
         .await
         .unwrap();
     let job = app.run_pipeline(owner, text(&pipeline.id)).await.unwrap();
-    let id = text(&job.id).to_owned();
-    for _ in 0..300 {
-        let read = app.get_job(owner, &id).await.unwrap();
-        if read.status() == JobStatus::Completed || read.status() == JobStatus::Failed {
-            return read;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    panic!("the job did not end");
+    app.wait_for_job(owner, text(&job.id), |read| {
+        read.status() == JobStatus::Completed || read.status() == JobStatus::Failed
+    })
+    .await
 }
 
 /// The program of the runtime reaches its daemon with the settings of the runner, and the container

@@ -20,7 +20,7 @@ pub use figures::{
 };
 pub use git::{CheckoutRun, JobApproval, PipelineFileRef};
 pub use list::{JobFilter, JobPage, JobScope, ListJobs, WorkspaceJobs, MAX_LIST_IDS};
-pub use logs::{LogBatch, LogBatchId, LogLine, LogStream};
+pub use logs::{LogBatch, LogBatchId, LogLine, LogStream, RUNNER_NODE};
 pub use origin::JobOrigin;
 pub use start::{RerunOrigin, StartJob, INVALID_FILE};
 pub use state::{JobEvent, NodeRun};

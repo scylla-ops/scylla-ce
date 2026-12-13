@@ -10,6 +10,7 @@ const REFUSED_EXIT: u8 = 78;
 
 /// An error that stops the runner, or one stream of it.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum RunnerError {
     /// The server refuses the runner for good: a revoked key, a deleted App, or an App that does
     /// not run jobs. The runner stops.
@@ -29,6 +30,9 @@ pub enum RunnerError {
     /// control manager.
     #[error("the system: {0}")]
     System(String),
+    /// The builder refuses the program, its version or a suggested label.
+    #[error("the runner is not valid: {0}")]
+    Invalid(String),
 }
 
 impl RunnerError {

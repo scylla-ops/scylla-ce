@@ -3631,7 +3631,6 @@ dependencies = [
 name = "scylla-runner"
 version = "0.7.7"
 dependencies = [
- "clap",
  "nix",
  "scylla-ce",
  "scylla-domain",
@@ -3640,16 +3639,13 @@ dependencies = [
  "scylla-testkit",
  "sqlx",
  "tokio",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "windows-service",
 ]
 
 [[package]]
 name = "scylla-runner-sdk"
 version = "0.7.7"
 dependencies = [
+ "clap",
  "ed25519-dalek 3.0.0",
  "gethostname",
  "getrandom 0.4.3",
@@ -3658,9 +3654,13 @@ dependencies = [
  "process-wrap",
  "prost 0.14.4",
  "prost-types 0.14.4",
+ "scylla-ce",
+ "scylla-domain",
  "scylla-proto",
+ "scylla-testkit",
  "serde",
  "serde_json",
+ "sqlx",
  "sysinfo",
  "thiserror 2.0.21",
  "tokio",
@@ -3668,7 +3668,10 @@ dependencies = [
  "tonic",
  "tonic-types",
  "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
  "windows",
+ "windows-service",
 ]
 
 [[package]]

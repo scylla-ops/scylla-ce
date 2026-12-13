@@ -12,8 +12,8 @@ use tokio::sync::{mpsc, watch};
 
 use super::origin::{git, sent, Origin};
 use super::{features, run, Failure, Git};
-use crate::jobs::dag;
-use crate::runner::Settings;
+use crate::jobs::job;
+use crate::runner::{Runner, Settings};
 
 /// Runs a checkout in a work folder with a git, and returns its end with what the runner sent.
 async fn check_out(
@@ -22,7 +22,7 @@ async fn check_out(
     dir: &Path,
 ) -> (Result<(), Failure>, Vec<EventKind>, Vec<String>) {
     let (outbox, mut inbox) = mpsc::channel(1000);
-    let (_stop, stopped) = watch::channel(false);
+    let (_stop, stopped) = watch::channel(None);
     let ended = run(checkout, git, dir, "job", &outbox, stopped).await;
     let (kinds, lines) = sent(&mut inbox, ".checkout");
     (ended, kinds, lines)
@@ -175,16 +175,19 @@ async fn run_job(checkout: DispatchCheckout, root: &Path) -> (Vec<EventKind>, Ve
         checkout: Some(checkout),
         ..Dispatch::default()
     };
-    let settings = Settings {
-        workspace_root: root.join("jobs"),
-        capacity: 1,
-        container_runtime: None,
-        keep_workspace: false,
-        stream_life: None,
-    };
+    let settings = Settings::new(root.join("jobs"));
+    let runner = Runner::builder().build().unwrap();
     let (outbox, mut inbox) = mpsc::channel(1000);
-    let (_stop, stopped) = watch::channel(false);
-    dag::run(dispatch, &settings, Git::detect().await, &outbox, stopped).await;
+    let (_stop, stopped) = watch::channel(None);
+    job::run(
+        dispatch,
+        runner,
+        &settings,
+        Git::detect().await,
+        &outbox,
+        stopped,
+    )
+    .await;
     sent(&mut inbox, "build")
 }
 

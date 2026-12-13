@@ -29,6 +29,7 @@ mod pipelines;
 mod placement;
 mod project_lists;
 mod queue;
+mod runner_logs;
 mod runs;
 mod scopes;
 mod searches;

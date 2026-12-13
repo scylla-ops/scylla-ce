@@ -264,4 +264,31 @@ impl TestApp {
             .map_err(|_| Status::deadline_exceeded("the tail did not end"))??;
         Ok(batches)
     }
+
+    /// Reads a job as `actor` again until `done` says yes, for at most 30 seconds.
+    pub async fn wait_for_job(
+        &self,
+        actor: ActorId,
+        job: &str,
+        done: impl Fn(&Job) -> bool,
+    ) -> Job {
+        for _ in 0..300 {
+            let read = self.get_job(actor, job).await.unwrap();
+            if done(&read) {
+                return read;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the job did not reach its state");
+    }
+
+    /// Returns the texts of the log lines of a node of a job that ended, as `actor`.
+    pub async fn job_lines(&self, actor: ActorId, job: &str, node_id: &str) -> Vec<String> {
+        let batches = self.tail_job_logs(actor, job, node_id, "").await.unwrap();
+        batches
+            .into_iter()
+            .flat_map(|batch| batch.lines)
+            .map(|line| line.text)
+            .collect()
+    }
 }

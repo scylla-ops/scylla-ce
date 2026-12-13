@@ -233,4 +233,7 @@ pub enum DomainError {
     /// A block of a pipeline names a node that is not in the pipeline, or in another block.
     #[error("must name a node of the pipeline that no other block holds")]
     NotAFreeNode,
+    /// The image of a container starts with a dash: the container runtime reads it as an option.
+    #[error("must be an image name that does not start with a dash, for example rust:1.97")]
+    NotAnImageName,
 }

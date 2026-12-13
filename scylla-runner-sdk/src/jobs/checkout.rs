@@ -9,6 +9,7 @@ mod tests;
 
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use scylla_proto::agents::v1::{DispatchCheckout, EventKind};
@@ -22,6 +23,7 @@ pub(crate) use git::{features, Git};
 use super::events::{self, Event, Outbox};
 use super::output;
 use super::process::Process;
+use crate::extend::Log;
 use git::Config;
 
 /// The node of the log lines of the checkout.
@@ -52,8 +54,8 @@ struct Runner<'a> {
     masks: Vec<String>,
     /// The end of the time of the checkout.
     deadline: Instant,
-    /// The stop of the job by the server.
-    stopped: watch::Receiver<bool>,
+    /// The instant of the cancel of the job by the server.
+    stopped: watch::Receiver<Option<Instant>>,
 }
 
 /// Fetches the commit of a job into its work folder with the git that the hello found, and sends
@@ -64,14 +66,13 @@ pub(super) async fn run(
     dir: &Path,
     job: &str,
     outbox: &Outbox,
-    stopped: watch::Receiver<bool>,
+    stopped: watch::Receiver<Option<Instant>>,
 ) -> Result<(), Failure> {
     // Tell the start, and get the commit.
     events::send(outbox, job, EventKind::CheckoutStarted, Event::default()).await;
     let config = Config::of(checkout, git);
     if config.header_in_args() {
         tracing::warn!(
-            target: "scylla_runner::jobs::checkout",
             %job,
             "git is older than 2.31: the header of the checkout is in its arguments"
         );
@@ -96,8 +97,10 @@ pub(super) async fn run(
     match &ended {
         Ok(()) => events::send(outbox, job, EventKind::CheckoutCompleted, Event::default()).await,
         Err(Failure::Failed(error)) => {
-            let line = format!("the checkout failed: {error}");
-            output::report(outbox, job, NODE, &line).await;
+            let sink = output::Sink::start(outbox.clone(), job.to_owned(), NODE.to_owned());
+            let log = Log::new(sink.lines(), Arc::new(Mutex::new(runner.masks.clone())));
+            log.report(&format!("the checkout failed: {error}")).await;
+            sink.finish().await;
             let event = Event {
                 error: error.clone(),
                 ..Event::default()
@@ -186,29 +189,35 @@ impl Runner<'_> {
     /// Runs one git command, with its lines masked in the log of the checkout.
     async fn run(&mut self, args: &[&str]) -> Result<(), Failure> {
         // Tell the command in the log, with no setting.
-        let line = output::mask(format!("git {}", args.join(" ")), &self.masks);
-        output::report(self.outbox, self.job, NODE, &line).await;
+        let sink = output::Sink::start(self.outbox.clone(), self.job.to_owned(), NODE.to_owned());
+        let log = Log::new(sink.lines(), Arc::new(Mutex::new(self.masks.clone())));
+        log.report(&format!("git {}", args.join(" "))).await;
 
         // Start it, with its output in the log.
         let mut command = self.command(args);
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = Process::spawn(command).map_err(|error| {
+        let child = Process::spawn(command).map_err(|error| {
             Failure::Failed(match error.kind() {
                 std::io::ErrorKind::NotFound => {
                     "the runner did not find the program git on its PATH".to_owned()
                 }
                 _ => format!("the program git did not start: {error}"),
             })
-        })?;
-        let sink = output::Sink::start(self.outbox.clone(), self.job.to_owned(), NODE.to_owned());
-        let masks = self.masks.clone();
+        });
+        let mut child = match child {
+            Ok(child) => child,
+            Err(failure) => {
+                sink.finish().await;
+                return Err(failure);
+            }
+        };
         let readers = [
             child
                 .stdout()
-                .map(|out| output::read(out, LogStream::Stdout, masks.clone(), sink.lines())),
+                .map(|out| output::read(out, LogStream::Stdout, log.clone())),
             child
                 .stderr()
-                .map(|err| output::read(err, LogStream::Stderr, masks, sink.lines())),
+                .map(|err| output::read(err, LogStream::Stderr, log)),
         ];
 
         // Wait for the end, the end of the time, or a stop.
@@ -227,7 +236,7 @@ impl Runner<'_> {
                 let error = format!("the checkout ran more than {} seconds", LIMIT.as_secs());
                 Err(Failure::Failed(error))
             }
-            () = async { let _ = self.stopped.wait_for(|stopped| *stopped).await; } => {
+            () = async { let _ = self.stopped.wait_for(Option::is_some).await; } => {
                 child.stop().await;
                 Err(Failure::Halted)
             }

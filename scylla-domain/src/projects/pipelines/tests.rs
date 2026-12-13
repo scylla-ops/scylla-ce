@@ -117,6 +117,23 @@ fn a_bad_node_is_refused() {
     assert_eq!(refusals[0].1, DomainError::ReservedName);
 }
 
+/// An image that starts with a dash is refused: the container runtime reads it as an option.
+#[test]
+fn an_image_with_a_dash_first_is_refused() {
+    // given
+    let mut privileged = node("a", &[]);
+    privileged.runtime = Runtime::Container {
+        image: "--privileged".to_owned(),
+    };
+
+    // when
+    let refused = refusal(vec![privileged]);
+
+    // then
+    let expected = ("nodes[0].container.image", DomainError::NotAnImageName);
+    assert_eq!((refused.0.as_str(), refused.1), expected);
+}
+
 /// Returns a port.
 pub(super) fn port(name: &str) -> PortName {
     PortName::parse(name.to_owned()).unwrap()

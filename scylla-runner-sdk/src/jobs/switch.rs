@@ -8,10 +8,9 @@ use scylla_proto::agents::v1::{DispatchNode, EventKind};
 use scylla_proto::pipelines::v1::{operand, Case, Combinator, Operand, Rule, Switch, Test};
 use tokio::io::AsyncReadExt;
 
-use super::command;
-use super::events::{self, Event};
+use super::context::JobContext;
+use super::events::Event;
 use super::output;
-use super::step::NodeContext;
 
 /// The largest output file, in bytes.
 const MAX_OUTPUT: usize = 64 << 10;
@@ -22,19 +21,21 @@ type Outputs = HashMap<String, HashMap<String, String>>;
 /// Evaluates a switch at once, with no process, and sends its events. Returns the ports that it
 /// opens, or the reason of its failure with the values of the secrets masked.
 pub(super) async fn run(
-    context: &NodeContext,
+    context: &JobContext,
     node: &DispatchNode,
     switch: &Switch,
 ) -> Result<Vec<String>, String> {
     // Tell the start, and collect the variables of the node.
-    let (job, outbox) = (&context.job, &context.outbox);
+    let (job, outbox) = (&context.job.id, &context.outbox);
     let started = Event {
         node: &node.id,
         attempt: 1,
         ..Event::default()
     };
-    events::send(outbox, job, EventKind::NodeStarted, started).await;
-    let mut vars: HashMap<String, String> = command::base(context, &node.id)
+    context.send(EventKind::NodeStarted, started).await;
+    let mut vars: HashMap<String, String> = context
+        .job
+        .base(&node.id)
         .into_iter()
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
@@ -45,7 +46,7 @@ pub(super) async fn run(
     );
 
     // Evaluate the cases, and tell the end.
-    match read_outputs(&context.dir, switch)
+    match read_outputs(&context.job.dir, switch)
         .await
         .and_then(|outputs| evaluate(switch, &vars, &outputs))
     {
@@ -55,7 +56,7 @@ pub(super) async fn run(
                 ports: ports.clone(),
                 ..Event::default()
             };
-            events::send(outbox, job, EventKind::NodeCompleted, event).await;
+            context.send(EventKind::NodeCompleted, event).await;
             Ok(ports)
         }
         Err(error) => {
@@ -72,37 +73,25 @@ pub(super) async fn run(
                 error: error.clone(),
                 ..Event::default()
             };
-            events::send(outbox, job, EventKind::NodeFailed, event).await;
+            context.send(EventKind::NodeFailed, event).await;
             Err(error)
         }
     }
 }
 
 /// Sends the start and the end of a merge, at once.
-pub(super) async fn merge(context: &NodeContext, node: &str) {
+pub(super) async fn merge(context: &JobContext, node: &str) {
     let started = Event {
         node,
         attempt: 1,
         ..Event::default()
     };
-    events::send(
-        &context.outbox,
-        &context.job,
-        EventKind::NodeStarted,
-        started,
-    )
-    .await;
+    context.send(EventKind::NodeStarted, started).await;
     let completed = Event {
         node,
         ..Event::default()
     };
-    events::send(
-        &context.outbox,
-        &context.job,
-        EventKind::NodeCompleted,
-        completed,
-    )
-    .await;
+    context.send(EventKind::NodeCompleted, completed).await;
 }
 
 /// Reads the output file of each node that a switch reads. A missing file gives no key.

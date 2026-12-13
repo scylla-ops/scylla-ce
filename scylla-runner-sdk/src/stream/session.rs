@@ -22,7 +22,7 @@ use super::protocol;
 use crate::config::RunnerConfig;
 use crate::identity::{connect, token};
 use crate::jobs::{Git, JobSet, Outbox};
-use crate::runner::{RunnerError, Settings};
+use crate::runner::{Runner, RunnerError, Settings};
 
 /// The time before the expiry of a token when the runner renews it.
 const RENEW_BEFORE: i64 = 60;
@@ -42,6 +42,8 @@ pub(crate) enum End {
 
 /// What the sessions of the runner share.
 pub(crate) struct Shared {
+    /// The runner, with its hooks and its executor.
+    pub(crate) runner: Runner,
     /// The file of the runner.
     pub(crate) config: RunnerConfig,
     /// The settings.
@@ -82,7 +84,13 @@ pub(crate) async fn session(
     let git = Git::detect().await;
     let machine = &mut shared.machine;
     let hello = Hello {
-        host: Some(host(&shared.settings, git, machine, shared.started_at)),
+        host: Some(host(
+            &shared.runner,
+            &shared.settings,
+            git,
+            machine,
+            shared.started_at,
+        )),
         running_jobs: running,
         conditional_nodes: true,
     };
@@ -94,11 +102,9 @@ pub(crate) async fn session(
     let mut down = AgentServiceClient::new(channel.clone())
         .open_stream(request)
         .await
-        .map_err(|status| protocol::refusal(&status, &shared.config.url))?
+        .map_err(|status| protocol::refusal(&status, &shared.runner, &shared.config.url))?
         .into_inner();
-    tracing::info!(
-        target: "scylla_runner::stream::session",
-        app = %shared.config.app_id,
+    tracing::info!(app = %shared.config.app_id,
         "the stream is open"
     );
     let opened = Instant::now();
@@ -118,16 +124,14 @@ pub(crate) async fn session(
                 }
                 Ok(None) => return Ok(End::Closed),
                 Err(status) if matches!(status.code(), Code::Unauthenticated | Code::Aborted) => {
-                    tracing::info!(
-                        target: "scylla_runner::stream::session",
-                        reason = status.message(),
+                    tracing::info!(reason = status.message(),
                         "the server closed the stream"
                     );
                     return Ok(End::Closed);
                 }
                 Err(status) => {
                     shared.life.cut(opened.elapsed());
-                    return Err(protocol::refusal(&status, &shared.config.url));
+                    return Err(protocol::refusal(&status, &shared.runner, &shared.config.url));
                 }
             },
             next = next(shared) => {
@@ -138,9 +142,7 @@ pub(crate) async fn session(
                 }
             }
             () = at(limit) => {
-                tracing::info!(
-                    target: "scylla_runner::stream::session",
-                    "the stream is at the limit of its life: the runner opens a new one"
+                tracing::info!("the stream is at the limit of its life: the runner opens a new one"
                 );
                 drop(up);
                 last_messages(shared, git, &mut down).await;
@@ -182,10 +184,7 @@ async fn last_messages(
         }
     };
     if timeout(LAST_MESSAGES, read).await.is_err() {
-        tracing::warn!(
-            target: "scylla_runner::stream::session",
-            "the server did not end the stream that the runner closed"
-        );
+        tracing::warn!("the server did not end the stream that the runner closed");
     }
 }
 
@@ -199,17 +198,20 @@ fn answer(shared: &Shared, git: Option<Git>, message: Option<Down>) {
                 .as_ref()
                 .map(|id| id.value.clone())
                 .unwrap_or_default();
-            tracing::info!(target: "scylla_runner::stream::session", %job, "a job starts");
-            let (settings, outbox) = (shared.settings.clone(), shared.outbox.clone());
-            shared.jobs.start(dispatch, settings, git, outbox);
+            tracing::info!(%job, "a job starts");
+            let (runner, settings) = (shared.runner.clone(), shared.settings.clone());
+            shared
+                .jobs
+                .start(dispatch, runner, settings, git, shared.outbox.clone());
         }
         Some(Down::Cancel(cancel)) => {
             let job = cancel.job_id.map(|id| id.value).unwrap_or_default();
-            tracing::info!(target: "scylla_runner::stream::session", %job, "a job stops");
+            tracing::info!(%job, "a job stops");
             shared.jobs.cancel(&job);
         }
         Some(Down::Welcome(welcome)) => {
-            protocol::check(welcome.agent_protocol.as_ref(), &shared.config.url);
+            let range = welcome.agent_protocol.as_ref();
+            protocol::check(range, &shared.runner, &shared.config.url);
         }
         Some(Down::Renewed(_)) | None => {}
     }

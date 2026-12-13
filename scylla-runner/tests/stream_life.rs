@@ -10,7 +10,7 @@ use std::time::Duration;
 use scylla_domain::identity::actors::ActorId;
 use scylla_domain::projects::pipelines::PipelineHolder;
 use scylla_proto::pipelines::v1::{node, Exec, JobStatus};
-use scylla_runner_sdk::Settings;
+use scylla_runner_sdk::{Runner, Settings};
 use scylla_testkit::{exec_node, text, TestApp};
 use sqlx::PgPool;
 use tokio::io::copy_bidirectional;
@@ -92,17 +92,17 @@ async fn the_runner_closes_its_streams_before_a_proxy_cuts_them(pool: PgPool) {
     app.grant(&[PipelineHolder::RUNNER.of(workspace, runner)])
         .await;
     let root = std::env::temp_dir().join(format!("scylla-runner-{}", ActorId::generate()));
-    let settings = Settings {
-        workspace_root: root.clone(),
-        capacity: 1,
-        container_runtime: None,
-        keep_workspace: false,
-        stream_life: Some(Duration::from_secs(1)),
-    };
+    let mut settings = Settings::new(root.clone());
+    settings.stream_life = Some(Duration::from_secs(1));
+    let runner = Runner::builder().build().unwrap();
     let (stop, stopped) = oneshot::channel::<()>();
-    let task = tokio::spawn(scylla_runner_sdk::run(config, settings, async {
-        let _ = stopped.await;
-    }));
+    let task = tokio::spawn(async move {
+        runner
+            .run(config, settings, async {
+                let _ = stopped.await;
+            })
+            .await
+    });
 
     // when
     let job = app.run_pipeline(owner, text(&pipeline.id)).await.unwrap();

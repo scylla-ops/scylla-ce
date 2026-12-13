@@ -67,6 +67,15 @@ mod unix {
             let _ = self.child.wait().await;
         }
     }
+
+    impl Drop for Process {
+        /// Kills the group of a process that still runs, for an attempt that the runner dropped.
+        fn drop(&mut self) {
+            if let Some(pid) = self.child.id().and_then(|pid| i32::try_from(pid).ok()) {
+                let _ = killpg(Pid::from_raw(pid), Signal::SIGKILL);
+            }
+        }
+    }
 }
 
 /// The group of an attempt on Windows: a job object, which has no stop signal.

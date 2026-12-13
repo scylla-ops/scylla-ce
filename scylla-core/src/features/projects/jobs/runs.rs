@@ -7,7 +7,9 @@ use std::collections::HashMap;
 
 use scylla_domain::identity::apps::AppId;
 use scylla_domain::identity::runners::RunnerLabels;
-use scylla_domain::projects::jobs::{CheckoutRun, Job, JobEvent, JobId, JobStatus, LogLine};
+use scylla_domain::projects::jobs::{
+    CheckoutRun, Job, JobEvent, JobId, JobStatus, LogLine, RUNNER_NODE,
+};
 use scylla_domain::projects::ProjectId;
 use scylla_domain::tenancy::workspaces::WorkspaceId;
 use scylla_domain::DomainError;
@@ -143,8 +145,8 @@ pub(crate) async fn apply(
     Ok(Reply::Nothing)
 }
 
-/// Stores a batch of lines of a node of a job that the runner holds, or of its checkout. A job of
-/// another runner, or a node that the job does not have, gives `Cancel`.
+/// Stores a batch of lines of a node of a job that the runner holds, of its checkout, or of the
+/// runner itself. A job of another runner, or a node that the job does not have, gives `Cancel`.
 pub(crate) async fn append(
     pool: &PgPool,
     runner: AppId,
@@ -157,6 +159,7 @@ pub(crate) async fn append(
         return Ok(Reply::Cancel);
     };
     let known = (node == CheckoutRun::NODE && job.checkout.is_some())
+        || node == RUNNER_NODE
         || job
             .nodes
             .iter()

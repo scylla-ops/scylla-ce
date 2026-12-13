@@ -46,3 +46,4 @@ nodes:
       set -eu
       . C:/scylla/.ops/win-agent/env.sh
       cargo test --locked -p scylla-runner -p scylla-runner-sdk --lib --bins
+      cargo build --locked -p scylla-runner-sdk --examples

@@ -31,6 +31,15 @@ pub fn exec_node(node_id: &str, needs: &[&str]) -> Node {
     }
 }
 
+/// Makes a node that runs a shell command, after its needs.
+pub fn shell_node(node_id: &str, needs: &[&str], command: &str) -> Node {
+    let mut node = exec_node(node_id, needs);
+    node.step = Some(node::Step::Exec(Exec {
+        argv: vec!["sh".to_owned(), "-c".to_owned(), command.to_owned()],
+    }));
+    node
+}
+
 /// Makes a switch node of cases and an otherwise port (empty for none), after its needs.
 pub fn switch_node(node_id: &str, needs: &[&str], cases: Vec<Case>, otherwise: &str) -> Node {
     let mut node = exec_node(node_id, needs);

@@ -4,6 +4,9 @@ use time::OffsetDateTime;
 
 use crate::Id;
 
+/// The node id of the log lines of the runner itself for a job: its hooks and its executor.
+pub const RUNNER_NODE: &str = ".runner";
+
 /// The marker of the id of a batch of lines. The id is also the cursor of a tail.
 pub enum LogBatchKey {}
 
