@@ -14,6 +14,7 @@ scylla-ce ──▶ scylla-core ──▶ scylla-extension ──▶ scylla-doma
                   │
                   └──────▶ scylla-proto
 scylla-testkit (tests only) ──▶ scylla-core
+scylla-runner ──▶ scylla-runner-sdk ──▶ scylla-proto
 ```
 
 | Crate | Contents |
@@ -21,12 +22,13 @@ scylla-testkit (tests only) ──▶ scylla-core
 | `scylla-macros` | `authz!`: the permission model in the SpiceDB schema language |
 | `scylla-domain` | pure types: `Id<T>` and its codec, the permission model, the platform, actors, users and handles, slugs, instance admins, workspaces, Apps and runners, projects and their secrets, pages |
 | `scylla-extension` | the contract: `Edition`, `Plugin`, hooks, `Gate` |
-| `scylla-proto` | generated code of `proto/`, the submodule `scylla-protos`, and the version text of a build (`version`) |
+| `scylla-proto` | generated code of `proto/`, the submodule `scylla-protos`, and the version text of a build (`version`), on crates.io |
 | `scylla-ce` | the binary. It holds the build of `web/`, the submodule `scylla-web` |
 | `scylla-core` | access (Biscuit, SpiceDB), features (accounts, instance admins, sessions, providers, invitations, workspaces, actors, Apps, runners, tokens, projects, secrets, grants, capabilities, the GitHub and GitLab integration), mails, logs, the clients of the Git providers, the guard against the public dev keys, server, CLI |
 | `scylla-testkit` | starts the real server and gate in a test, one helper per core RPC, a capture of the log lines, a fake Git provider and the rows of the Git integration |
 | `scylla-ce` | the Community edition binary |
-| `scylla-runner` | the runner binary: `join`, `run` and the Windows service, the stream, the checkout of the code, the order of the nodes, the processes and the containers, the logs with the secrets masked |
+| `scylla-runner-sdk` | the runner as a library, on crates.io: the builder, the hooks, the executor and `LocalExecutor`, the command line, the stream, the checkout of the code, the order of the nodes, the processes and the containers, the logs with the secrets masked. Depends on `scylla-proto` only |
+| `scylla-runner` | the official runner binary: `join`, `run` and the Windows service, from `scylla-runner-sdk` with no hook |
 
 ## Access
 
@@ -216,6 +218,10 @@ scylla-runner run --capacity 2
 
 The runner tells the feature `checkout` in its hello only when `git --version` runs on the machine. Then it can fetch the code of a job from a linked repository into the work folder before the first node. The files of Git LFS also need `git-lfs`. Use git 2.31 or newer: an older git gets the token of the checkout in its arguments, which other users of the machine can see in the process list, and the runner logs a warning.
 
+### A custom runner
+
+To add code before and after the jobs and the nodes, or to run the nodes on another platform, build a runner of your own on the library `scylla-runner-sdk`. The guide is [`scylla-runner-sdk/README.md`](scylla-runner-sdk/README.md). A custom runner joins and runs as the official runner. The web app shows its program and its version, and the labels that it suggests.
+
 ## Logs
 
 The server and the commands write their logs to stderr.
@@ -297,7 +303,7 @@ The tests use `spicedb serve-testing` on port 55052: each test gets an empty Spi
 | Command line of the runner: a used code, a file that cannot be written, a file that exists and `--force`, a closed port, a start with the URL alone, a revoked key and its exit code, the search for the container runtime, the folder and the variables of an old install | `scylla-runner/tests/cli/` |
 | The machine of the runner: its start and its memory in the hello, a sample at once after the welcome | `scylla-runner/tests/machine.rs` |
 | A container step of the runner: the settings of the runtime stay out of the job, and a container empties a work folder that the runner cannot delete | `scylla-runner/tests/containers.rs` |
-| The checkout of the runner against a local bare repository: the commit at depth 1 with a new and an old git, the ref of a pull request, a ref that is not at the commit, no header in `.git/config`, the header masked in the logs, a failed checkout that starts no node, the feature `checkout` in the hello. The version of git, and no header in the arguments of git 2.31 or newer | `scylla-runner/src/jobs/checkout/tests.rs`, `scylla-runner/src/jobs/checkout/git.rs` |
+| The checkout of the runner against a local bare repository: the commit at depth 1 with a new and an old git, the ref of a pull request, a ref that is not at the commit, no header in `.git/config`, the header masked in the logs, a failed checkout that starts no node, the feature `checkout` in the hello. The version of git, and no header in the arguments of git 2.31 or newer | `scylla-runner-sdk/src/jobs/checkout/tests.rs`, `scylla-runner-sdk/src/jobs/checkout/git.rs` |
 | The real path of a runner on a real machine for each system: install, connected, a job with its log, update, uninstall, both Docker commands | `.github/workflows/runner-install.yml`, `scripts/runner-install-test.sh` |
 | Import of the old product: its real schema (`scylla-testkit/src/platform/fixtures/`), the users and their passwords, a disabled user, a user with no email, the workspaces and their owners, the roles, the project ids, the secrets sealed again, the pipelines and a pipeline with a cycle, a second import | `scylla-ce/tests/api/platform/import.rs` |
 | Web app: a file, a route of the web app gives `index.html`, the API on the same address, the files in the binary and a folder that comes first, the cache, the security policy and the referrer policy, the compression, an unknown gRPC call | `scylla-ce/tests/api/platform/web.rs` |

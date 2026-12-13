@@ -15,6 +15,14 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
   `ListApps` return them. A runner of 0.7.7 tells none. The program is a claim for display only. A
   suggested label never places a job: an admin gives it with `SetAppLabels`. `scylla-runner` tells
   the program `scylla-runner`.
+- The library `scylla-runner-sdk`: build a runner of your own in Rust, with hooks before and after
+  each job and each run node, and an executor that runs the attempts of the nodes. The official
+  runner `scylla-runner` is built on it, with no hook and `LocalExecutor`. The job hooks and the
+  session write on the log node `.runner`. The guide is `scylla-runner-sdk/README.md`. The next
+  minor version, 0.8.0, is the first version with the library.
+- `scylla-proto` and `scylla-runner-sdk` are ready for crates.io. The package of `scylla-proto`
+  builds with no `protoc` and no submodule. At a tag `v*`, the release workflow publishes the two
+  crates when the secret `CARGO_REGISTRY_TOKEN` exists (`scripts/publish-crates.sh`).
 
 ### Changed
 

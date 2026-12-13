@@ -1,6 +1,7 @@
 # At each tag v*: builds the runner for each platform, publishes the archives and SHA256SUMS in
 # the release of the tag, and pushes the image ghcr.io/scylla-ops/scylla-runner. A tag with a `-`
-# is a pre-release, and it does not change `latest`.
+# is a pre-release, and it does not change `latest`. With the secret CARGO_REGISTRY_TOKEN, it also
+# publishes scylla-proto and scylla-runner-sdk on crates.io.
 name: release
 
 on:
@@ -164,3 +165,33 @@ jobs:
       - uses: sigstore/cosign-installer@v4.1.3
       - name: signature
         run: cosign sign --yes "ghcr.io/scylla-ops/scylla-runner@${{ steps.build.outputs.digest }}"
+
+  crates:
+    needs: [version, runner, release, image]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: the token exists
+        id: token
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -n "$CARGO_REGISTRY_TOKEN" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::no secret CARGO_REGISTRY_TOKEN: the crates are not published"
+          fi
+      - if: steps.token.outputs.set == 'true'
+        uses: actions/checkout@v5
+        with:
+          submodules: true
+      - if: steps.token.outputs.set == 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.token.outputs.set == 'true'
+        uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: publish scylla-proto, then scylla-runner-sdk
+        if: steps.token.outputs.set == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: scripts/publish-crates.sh

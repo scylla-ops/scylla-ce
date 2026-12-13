@@ -3,7 +3,14 @@ name = "scylla-runner-sdk"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-publish.workspace = true
+publish = true
+description = "Build a runner of Scylla CI/CD: hooks around the jobs and the nodes, and an executor that runs the nodes."
+license = "FSL-1.1-ALv2"
+repository = "https://github.com/scylla-ops/scylla-ce"
+readme = "README.md"
+keywords = ["scylla", "ci", "runner", "cicd", "sdk"]
+categories = ["development-tools"]
+exclude = ["/tests/"]
 
 [lints]
 workspace = true

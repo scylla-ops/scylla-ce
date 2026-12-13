@@ -1,7 +1,4 @@
-//! The runner of Scylla as a library: it joins an App of a workspace with a key pair that it
-//! makes, keeps a stream open with the server, and runs the jobs that the server gives it. An
-//! author builds a runner with hooks around the jobs and the nodes, and with an executor that
-//! runs the nodes.
+#![doc = include_str!("../README.md")]
 
 mod cli;
 mod config;
