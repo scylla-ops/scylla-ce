@@ -46,6 +46,21 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 - The GitHub push of an annotated tag starts its run on the commit of the tag. Before, the run took
   the sha of the tag object, and its checkout failed ("HEAD is …, not the commit …").
 
+### Security
+
+- A container node can no longer set a variable that the container runtime program reads on the
+  host: `PATH`, `HOME`, `TMPDIR`, `GCONV_PATH`, `GODEBUG`, `SSL_CERT_FILE`, `SSL_CERT_DIR`,
+  `REGISTRY_AUTH_FILE`, `REGISTRIES_CONFIG_PATH`, `NOTIFY_SOCKET`, `HTTP_PROXY`, `HTTPS_PROXY`,
+  `NO_PROXY`, `ALL_PROXY`, `SYSTEMROOT`, `WINDIR`, `COMSPEC`, `PATHEXT`, `TEMP`, `TMP`,
+  `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMDATA`, `PROGRAMFILES`, `PROGRAMFILES(X86)`,
+  `PROGRAMW6432` and `ALLUSERSPROFILE`, and each name that starts with `LD_`, `DYLD_`, `DOCKER_`,
+  `CONTAINER_`, `CONTAINERS_`, `_CONTAINERS_`, `PODMAN_`, `BUILDAH_`, `XDG_`, `STORAGE_`, `LISTEN_`,
+  `DBUS_`, `OTEL_` or `=`. The check has no regard to case. Before, a pipeline, a secret or a hook
+  could change the `docker` or `podman` program that ran, or its daemon. The attempt now fails
+  before the runtime starts. A pipeline that sets `PATH` or a proxy for a container must change. Put
+  a proxy for containers in the settings of the runtime, for example the `proxies` key of the Docker
+  client configuration. A process node does not change.
+
 ## [0.7.7] - 2026-12-07
 
 The server now has a public Docker image, `ghcr.io/scylla-ops/scylla-ce`, for `linux/amd64` and

@@ -25,6 +25,59 @@ const RUNTIME: [&str; 4] = [
     "XDG_RUNTIME_DIR",
 ];
 
+/// The names that a container node cannot set: the program of the container runtime gets the
+/// variables of the attempt, so these names change how the runtime runs on the host. The check
+/// has no regard to case.
+const HOST_NAMES: [&str; 28] = [
+    "PATH",
+    "HOME",
+    "TMPDIR",
+    "GCONV_PATH",
+    "GODEBUG",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "REGISTRY_AUTH_FILE",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "ALL_PROXY",
+    "SYSTEMROOT",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+    "NOTIFY_SOCKET",
+    "REGISTRIES_CONFIG_PATH",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "PROGRAMW6432",
+    "ALLUSERSPROFILE",
+];
+
+/// The prefixes of the names that a container node cannot set, for the same reason as
+/// [`HOST_NAMES`].
+const HOST_PREFIXES: [&str; 14] = [
+    "LD_",
+    "DYLD_",
+    "DOCKER_",
+    "CONTAINER_",
+    "CONTAINERS_",
+    "PODMAN_",
+    "BUILDAH_",
+    "XDG_",
+    "STORAGE_",
+    "LISTEN_",
+    "_CONTAINERS_",
+    "DBUS_",
+    "OTEL_",
+    "=",
+];
+
 /// Makes the command of an attempt: a process in the work folder, or a container with the work
 /// folder in `/work`. The environment has only the base variables and the variables of the node.
 pub(super) async fn build(
@@ -76,6 +129,7 @@ pub(super) async fn build(
         }
         (Some(image), _) if !valid_image(image) => return Err("the image is not valid".to_owned()),
         (Some(image), Some(runtime)) => {
+            host_names(attempt)?;
             let mut command = Command::new(runtime);
             let mount = format!("{}:/work", job.dir.display());
             let parts: Vec<_> = node
@@ -155,6 +209,22 @@ async fn new_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = options.open(path).await?;
     file.write_all(bytes).await?;
     file.flush().await
+}
+
+/// Fails when a variable of the attempt has a name that the container runtime reads on the host.
+fn host_names(attempt: &Attempt) -> Result<(), String> {
+    for var in &attempt.env {
+        let name = var.name.to_ascii_uppercase();
+        if HOST_NAMES.contains(&name.as_str())
+            || HOST_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+        {
+            return Err(format!(
+                "the variable {} cannot go to a container: the container runtime reads it",
+                var.name
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Returns `false` for an image that the container runtime reads as an option.

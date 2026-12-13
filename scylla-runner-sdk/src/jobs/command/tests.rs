@@ -1,9 +1,10 @@
-//! Unit tests of the checks of a command: the image of a container and the work folder.
+//! Unit tests of the checks of a command: the image of a container, the work folder and the
+//! names of the variables of a container.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::extend::{Attempt, Job, Node, Shell, Step};
+use crate::extend::{Attempt, EnvVar, Job, Node, Shell, Step};
 
 /// Makes a new folder of a job in the temporary folder, with its folder `.scylla`.
 fn job_dir() -> PathBuf {
@@ -134,4 +135,62 @@ async fn build_writes_no_script_through_a_link() {
     assert!(built.is_ok());
     assert_eq!(kept, "keep");
     assert_eq!(script, "echo hello");
+}
+
+/// Builds the command of an attempt with one variable, with an image or none.
+async fn build_with(name: &str, image: Option<&str>) -> Result<(), String> {
+    let dir = job_dir();
+    let mut attempt = attempt(Path::new(""), image);
+    attempt.env.push(EnvVar::new(name, "value", false));
+    let built = super::build(&job(&dir), Some("docker"), &attempt).await;
+    std::fs::remove_dir_all(&dir).unwrap();
+    built.map(drop)
+}
+
+/// A container node cannot set `PATH`, and the reason names the variable.
+#[tokio::test]
+async fn build_refuses_path_for_a_container() {
+    // when
+    let built = build_with("PATH", Some("alpine")).await;
+
+    // then
+    assert_eq!(
+        built.err().as_deref(),
+        Some("the variable PATH cannot go to a container: the container runtime reads it")
+    );
+}
+
+/// A container node cannot set a name of the runtime in lower case, or a name with a refused
+/// prefix.
+#[tokio::test]
+async fn build_refuses_runtime_names_for_a_container() {
+    for name in [
+        "docker_host",
+        "LD_PRELOAD",
+        "NOTIFY_SOCKET",
+        "otel_exporter_otlp_endpoint",
+    ] {
+        // when
+        let built = build_with(name, Some("alpine")).await;
+
+        // then
+        assert_eq!(
+            built.err(),
+            Some(format!(
+                "the variable {name} cannot go to a container: the container runtime reads it"
+            ))
+        );
+    }
+}
+
+/// A container node can set a name that the runtime does not read.
+#[tokio::test]
+async fn build_accepts_a_normal_name_for_a_container() {
+    assert_eq!(build_with("ACME_REGION", Some("alpine")).await, Ok(()));
+}
+
+/// A process node can still set `PATH`.
+#[tokio::test]
+async fn build_accepts_path_for_a_process() {
+    assert_eq!(build_with("PATH", None).await, Ok(()));
 }
