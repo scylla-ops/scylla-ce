@@ -117,7 +117,7 @@ async fn create_app_needs_an_admin_of_the_workspace(pool: PgPool) {
 }
 
 /// The readers of a workspace read and list its Apps. A stranger and an unknown App get
-/// `PERMISSION_DENIED`. The list filters the agents and gives pages.
+/// `PERMISSION_DENIED`. The list filters the runners and gives pages.
 #[sqlx::test(migrations = false)]
 async fn get_app_and_list_apps_need_a_reader(pool: PgPool) {
     // given
@@ -125,16 +125,16 @@ async fn get_app_and_list_apps_need_a_reader(pool: PgPool) {
     let (owner, viewer, stranger) = (app.user().await, app.user().await, app.user().await);
     let workspace = app.workspace_of(owner).await;
     app.grant(&[Workspace::VIEWER.of(workspace, viewer)]).await;
-    let agent = app.create_app(owner, workspace, true).await.unwrap();
+    let runner = app.create_app(owner, workspace, true).await.unwrap();
     app.create_app(owner, workspace, false).await.unwrap();
     app.create_app(owner, workspace, true).await.unwrap();
-    let id = text(&agent.app.unwrap().id).to_owned();
+    let id = text(&runner.app.unwrap().id).to_owned();
 
     // when
     let read = app.get_app(viewer, &id).await;
     let hidden = app.get_app(stranger, &id).await;
     let unknown = app.get_app(owner, UNKNOWN_ID).await;
-    let agents = app
+    let runners = app
         .list_apps(viewer, workspace, Some(true), 0, "")
         .await
         .unwrap();
@@ -150,8 +150,8 @@ async fn get_app_and_list_apps_need_a_reader(pool: PgPool) {
     assert!(read.is_ok());
     assert_code(hidden, Code::PermissionDenied);
     assert_code(unknown, Code::PermissionDenied);
-    assert_eq!(agents.apps.len(), 2);
-    assert!(agents.apps.iter().all(|app| app.runner));
+    assert_eq!(runners.apps.len(), 2);
+    assert!(runners.apps.iter().all(|app| app.runner));
     assert_eq!((first.apps.len(), second.apps.len()), (2, 1));
     assert_eq!(text(&first.apps[0].id), id);
     assert_code(refused, Code::PermissionDenied);

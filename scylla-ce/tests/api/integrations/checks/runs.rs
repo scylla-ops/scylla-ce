@@ -18,14 +18,14 @@ async fn a_failed_run_on_github_completes_its_check_run(pool: PgPool) {
     let fake = FakeProvider::start().await;
     let app = app_with(pool, &fake).await;
     let linked = linked(&app).await;
-    let mut agent = app.run_agent(linked.owner, linked.workspace).await;
+    let mut runner = app.run_runner(linked.owner, linked.workspace).await;
     let lines: Vec<String> = (0..60).map(|n| format!("line {n:02}")).collect();
     let logs = Logs::json();
 
     // when
     let job = run_on_main(&app, &linked).await;
     let created = wait_for_requests(&fake, "POST", CHECK_RUNS, 1).await;
-    let ran = agent.fail_next_job(&["build"], "test", &lines).await;
+    let ran = runner.fail_next_job(&["build"], "test", &lines).await;
     let report = app.wait_for_sent_state(linked.owner, &job, "failure").await;
 
     // then
@@ -106,7 +106,7 @@ async fn a_cancelled_run_changes_the_same_check_run(pool: PgPool) {
     assert_eq!(report.sent_state, "cancelled");
 }
 
-/// A run that passes moves its check run to `in_progress` when the agent starts it, then
+/// A run that passes moves its check run to `in_progress` when the runner starts it, then
 /// completes it with the conclusion `success`, a title with the nodes that passed, and no log
 /// text. The check run is made one time only.
 #[sqlx::test(migrations = false)]
@@ -115,15 +115,15 @@ async fn a_passed_run_on_github_completes_its_check_run(pool: PgPool) {
     let fake = FakeProvider::start().await;
     let app = app_with(pool, &fake).await;
     let linked = linked(&app).await;
-    let mut agent = app.run_agent(linked.owner, linked.workspace).await;
+    let mut runner = app.run_runner(linked.owner, linked.workspace).await;
 
     // when
     let job = run_on_main(&app, &linked).await;
     let created = wait_for_requests(&fake, "POST", CHECK_RUNS, 1).await;
-    let started = agent.start_next_job().await;
+    let started = runner.start_next_job().await;
     app.wait_for_sent_state(linked.owner, &job, "in_progress")
         .await;
-    agent.pass_job(&started, &["build", "test"]).await;
+    runner.pass_job(&started, &["build", "test"]).await;
     let report = app.wait_for_sent_state(linked.owner, &job, "success").await;
 
     // then

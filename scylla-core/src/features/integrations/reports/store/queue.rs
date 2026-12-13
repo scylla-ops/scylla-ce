@@ -33,7 +33,7 @@ pub(crate) struct Claimed {
 
 /// What a call sends, from the job, its commit, its link and its connection.
 pub(crate) struct Facts {
-    /// The start of the job on the agent.
+    /// The start of the job on the runner.
     pub(crate) started_at: Option<OffsetDateTime>,
     /// The end of the job.
     pub(crate) finished_at: Option<OffsetDateTime>,

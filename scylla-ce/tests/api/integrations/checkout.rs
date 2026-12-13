@@ -1,4 +1,4 @@
-//! The tests of the checkout of a job on an agent: the placement on the agents with `checkout`,
+//! The tests of the checkout of a job on a runner: the placement on the runners with `checkout`,
 //! the short-lived token of the dispatch, the events and the log lines of the checkout, the
 //! GitLab deploy tokens, and the checkout settings of an editor pipeline.
 

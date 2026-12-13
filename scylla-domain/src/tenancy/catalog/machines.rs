@@ -1,10 +1,10 @@
-//! The area of the machines in a project: the jobs that an agent takes. Only a role for apps can
+//! The area of the machines in a project: the jobs that a runner takes. Only a role for apps can
 //! hold it. Each route is on the project and on its workspace.
 
 use super::{Area, CatalogPermission, Level, Route};
 use crate::projects::pipelines::{PipelineAccess, PipelineHolder};
 
-/// The routes of the agents that run the jobs.
+/// The routes of the runners that run the jobs.
 const RUN_JOBS: &[Route] = &[
     Route::of(PipelineHolder::RUN_JOBS),
     Route::of(PipelineAccess::RUN_JOBS),

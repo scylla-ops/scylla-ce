@@ -1,4 +1,4 @@
-//! The open items of the `jobs` table: the jobs that failed or that lost their agent, the jobs
+//! The open items of the `jobs` table: the jobs that failed or that lost their runner, the jobs
 //! that wait for an approval, and the times when such items went away.
 
 use scylla_domain::identity::apps::AppId;
@@ -35,9 +35,9 @@ struct Row {
     error: Option<String>,
     /// The branch of the commit of the job.
     branch: Option<String>,
-    /// The agent of the job.
+    /// The runner of the job.
     agent_id: Option<Uuid>,
-    /// The display name of the agent.
+    /// The display name of the runner.
     agent_name: Option<String>,
     /// The time of the item.
     at: OffsetDateTime,
@@ -56,7 +56,7 @@ impl Row {
             JobStatus::AwaitingApproval => AttentionKind::ApprovalWaiting,
             _ => return Err(bad()),
         };
-        let agent = self.agent_id.zip(self.agent_name);
+        let runner = self.agent_id.zip(self.agent_name);
         Ok(AttentionItem {
             kind,
             at: self.at,
@@ -73,7 +73,7 @@ impl Row {
                 status,
                 error: self.error,
                 branch: self.branch,
-                agent: agent.map(|(id, name)| (AppId::from_db(id), name)),
+                runner: runner.map(|(id, name)| (AppId::from_db(id), name)),
                 node: None,
             }),
         })

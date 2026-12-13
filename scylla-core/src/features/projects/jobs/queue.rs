@@ -1,4 +1,4 @@
-//! The queue of each pipeline: its jobs that wait for an agent. Past the limit of the instance,
+//! The queue of each pipeline: its jobs that wait for a runner. Past the limit of the instance,
 //! the oldest jobs of the pipeline drop: they are cancelled with the reason `queue_full`, their
 //! reports record the end, and the owners get one notice each hour. The background task trims
 //! the pipelines over the limit and deletes the dropped jobs 24 hours after their end.
@@ -59,7 +59,7 @@ impl Dropped {
     }
 }
 
-/// Drops the oldest jobs of a pipeline that wait for an agent past the limit of the instance, in
+/// Drops the oldest jobs of a pipeline that wait for a runner past the limit of the instance, in
 /// the transaction of the caller, and records their reports. The first drop of each hour tells
 /// the owners and records a row of the activity feed. A limit of 0 drops nothing.
 pub(crate) async fn trim(tx: &mut Tx<'_>, pipeline: PipelineId) -> Result<Dropped, Error> {
@@ -119,7 +119,7 @@ async fn notice(tx: &mut Tx<'_>, job: &Job, limit: u32) -> Result<bool, Error> {
     Ok(true)
 }
 
-/// Trims the pipelines with more jobs that wait for an agent than the limit, at most 20 of them
+/// Trims the pipelines with more jobs that wait for a runner than the limit, at most 20 of them
 /// and 50 jobs of each one: an old queue, or a queue over a lower limit. Returns the number of
 /// dropped jobs.
 pub(crate) async fn sweep(pool: &PgPool) -> Result<usize, Error> {
@@ -157,7 +157,7 @@ pub(crate) async fn purge(pool: &PgPool) -> Result<u64, Error> {
     Ok(count)
 }
 
-/// Returns `true` when a job of a trigger waits for an agent.
+/// Returns `true` when a job of a trigger waits for a runner.
 pub(crate) async fn trigger_waits(pool: &PgPool, trigger: TriggerId) -> Result<bool, Error> {
     let mut tx = pool.begin().await?;
     let waits = queue::trigger_waits(&mut tx, trigger).await?;

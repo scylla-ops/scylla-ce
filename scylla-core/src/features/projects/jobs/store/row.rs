@@ -2,8 +2,8 @@
 //! checkout in the columns.
 
 use scylla_domain::identity::actors::ActorId;
-use scylla_domain::identity::agents::AgentLabels;
 use scylla_domain::identity::apps::AppId;
+use scylla_domain::identity::runners::RunnerLabels;
 use scylla_domain::integrations::sources::{ApprovalState, JobSource};
 use scylla_domain::projects::jobs::{
     CancelReason, CheckoutRun, Job, JobApproval, JobId, JobOrigin, JobStatus, NodeStatus,
@@ -45,7 +45,7 @@ pub(super) struct Row {
     pub(super) nodes: Value,
     /// The states of the nodes in JSON.
     pub(super) runs: Value,
-    /// The agent.
+    /// The runner.
     pub(super) agent_id: Option<uuid::Uuid>,
     /// The error.
     pub(super) error: Option<String>,
@@ -73,7 +73,7 @@ pub(super) struct Row {
     pub(super) pipeline_file: Option<Value>,
     /// The errors of the pipeline file in JSON.
     pub(super) file_errors: Option<Value>,
-    /// The labels that the agent of the job must have.
+    /// The labels that the runner of the job must have.
     pub(super) agent_labels: Vec<String>,
     /// Why the server cancelled the job.
     pub(super) cancel_reason: Option<String>,
@@ -127,7 +127,7 @@ impl Row {
             status: JobStatus::parse(&self.status).ok_or_else(|| bad_status(&self.status))?,
             nodes: json::read_nodes(self.nodes)?,
             runs: json::read_runs(self.runs)?,
-            agent_id: self.agent_id.map(AppId::from_db),
+            runner_id: self.agent_id.map(AppId::from_db),
             error: self.error,
             version: self.version,
             created_at: self.created_at,
@@ -138,7 +138,7 @@ impl Row {
             pipeline_file: self.pipeline_file.map(read).transpose()?,
             file_errors: self.file_errors.map(read).transpose()?.unwrap_or_default(),
             checkout: self.checkout.map(read_checkout).transpose()?,
-            agent_labels: AgentLabels::of_checked(self.agent_labels),
+            runner_labels: RunnerLabels::of_checked(self.agent_labels),
             cancel_reason: self
                 .cancel_reason
                 .map(|reason| CancelReason::parse(&reason).ok_or_else(|| bad("cancel reason")))

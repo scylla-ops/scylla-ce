@@ -1,0 +1,23 @@
+[package]
+name = "scylla-runner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+scylla-runner-sdk.workspace = true
+
+[dev-dependencies]
+scylla-ce.workspace = true
+scylla-domain.workspace = true
+scylla-proto.workspace = true
+scylla-testkit.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+nix.workspace = true

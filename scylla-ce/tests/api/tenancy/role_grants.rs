@@ -109,7 +109,7 @@ async fn grant_keeps_each_role_with_its_holders(pool: PgPool) {
     let (owner, bob) = (app.user().await, app.user().await);
     let id = app.workspace_of(owner).await;
     let workspace = id.to_string();
-    let agent = app.app_in(owner, id, true).await.0.actor();
+    let runner_app = app.app_in(owner, id, true).await.0.actor();
     let input = RoleInput {
         name: "People",
         level: "workspace",
@@ -131,7 +131,7 @@ async fn grant_keeps_each_role_with_its_holders(pool: PgPool) {
         .grant_role(
             owner,
             Role::on("workspace", &workspace, &people.grant_name),
-            &agent.to_string(),
+            &runner_app.to_string(),
         )
         .await;
 

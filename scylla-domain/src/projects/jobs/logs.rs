@@ -1,8 +1,11 @@
-//! The logs of a job: batches of lines of one node, as the agent sends them.
+//! The logs of a job: batches of lines of one node, as the runner sends them.
 
 use time::OffsetDateTime;
 
 use crate::Id;
+
+/// The node id of the log lines of the runner itself for a job: its hooks and its executor.
+pub const RUNNER_NODE: &str = ".runner";
 
 /// The marker of the id of a batch of lines. The id is also the cursor of a tail.
 pub enum LogBatchKey {}
@@ -26,7 +29,7 @@ pub struct LogLine {
     pub stream: LogStream,
     /// The text, with no line break at its end.
     pub text: String,
-    /// The time when the agent read the line.
+    /// The time when the runner read the line.
     pub at: OffsetDateTime,
 }
 

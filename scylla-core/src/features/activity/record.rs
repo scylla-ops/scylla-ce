@@ -192,14 +192,14 @@ pub(crate) fn connection(
         .param("account", account)
 }
 
-/// Records the stream of an agent that opened or ended, with its name, its slots and the name of
+/// Records the stream of a runner that opened or ended, with its name, its slots and the name of
 /// the person that added it.
-pub(crate) async fn agent(tx: &mut Tx<'_>, kind: Kind, app: &App) -> Result<(), Error> {
+pub(crate) async fn runner(tx: &mut Tx<'_>, kind: Kind, app: &App) -> Result<(), Error> {
     let mut row = NewActivity::new(kind, Place::Workspace(app.workspace_id))
         .actor(App::actor(app.id))
         .subject(apps::KIND.as_str(), app.id)
         .param("name", app.name.clone());
-    if kind == Kind::AgentConnected {
+    if kind == Kind::RunnerConnected {
         let added_by = store::actor_name(tx, app.created_by).await?;
         let slots = app.host.as_ref().map_or(1, |host| host.capacity.max(1));
         row = row

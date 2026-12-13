@@ -7,7 +7,7 @@ mod list;
 mod tests;
 
 pub use items::{
-    AttentionItem, AttentionItemId, ItemAgent, ItemFire, ItemJob, ItemNode, Place, Subject,
+    AttentionItem, AttentionItemId, ItemFire, ItemJob, ItemNode, ItemRunner, Place, Subject,
 };
 pub use list::{AttentionList, KindCount};
 use time::{Duration, OffsetDateTime};
@@ -20,7 +20,7 @@ use crate::{Id, PageRequest};
 /// The days in which a job or a fire stays an open item: the days of the history of the fires.
 pub const OPEN_DAYS: i64 = FIRE_RETENTION_DAYS;
 
-/// The time after which an agent that is not connected is an open item.
+/// The time after which a runner that is not connected is an open item.
 pub const OFFLINE_AFTER: Duration = Duration::minutes(5);
 
 /// The kind of an open item.
@@ -28,14 +28,14 @@ pub const OFFLINE_AFTER: Duration = Duration::minutes(5);
 pub enum AttentionKind {
     /// A job that failed.
     JobFailed,
-    /// A job whose agent went away.
+    /// A job whose runner went away.
     JobOrphaned,
     /// A fire of a trigger that ran and made no job.
     FireFailed,
     /// A cron time that the server missed.
     FireMissed,
-    /// An enabled agent that is not connected.
-    AgentOffline,
+    /// An enabled runner that is not connected.
+    RunnerOffline,
     /// A job from a fork that waits for an approval.
     ApprovalWaiting,
 }
@@ -47,7 +47,7 @@ impl AttentionKind {
         Self::JobOrphaned,
         Self::FireFailed,
         Self::FireMissed,
-        Self::AgentOffline,
+        Self::RunnerOffline,
         Self::ApprovalWaiting,
     ];
 }
@@ -97,14 +97,14 @@ impl Reach {
 /// What a caller reads in a workspace, for each source of items.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AttentionReach {
-    /// The jobs that failed or that lost their agent.
+    /// The jobs that failed or that lost their runner.
     pub jobs: Reach,
     /// The fires of the triggers.
     pub fires: Reach,
     /// The jobs that wait for an approval.
     pub approvals: Reach,
-    /// The agents: `Workspace` or `Nothing`, as an agent is in no project.
-    pub agents: Reach,
+    /// The runners: `Workspace` or `Nothing`, as a runner is in no project.
+    pub runners: Reach,
 }
 
 /// The input of a list of the open items of a workspace.
@@ -112,7 +112,7 @@ pub struct AttentionReach {
 pub struct AttentionQuery {
     /// The workspace.
     pub workspace: WorkspaceId,
-    /// Only the items of these projects. Empty: each project, and the agents.
+    /// Only the items of these projects. Empty: each project, and the runners.
     pub projects: Vec<ProjectId>,
     /// Only the items of these kinds. Empty: each kind.
     pub kinds: Vec<AttentionKind>,
@@ -130,16 +130,16 @@ impl AttentionQuery {
         match kind {
             AttentionKind::JobFailed | AttentionKind::JobOrphaned => &self.reach.jobs,
             AttentionKind::FireFailed | AttentionKind::FireMissed => &self.reach.fires,
-            AttentionKind::AgentOffline => &self.reach.agents,
+            AttentionKind::RunnerOffline => &self.reach.runners,
             AttentionKind::ApprovalWaiting => &self.reach.approvals,
         }
     }
 
     /// Returns `true` if the query asks for a kind and the caller reads it. A filter of projects
-    /// asks for no agent.
+    /// asks for no runner.
     pub fn asks(&self, kind: AttentionKind) -> bool {
         let wanted = self.kinds.is_empty() || self.kinds.contains(&kind);
-        let place = kind != AttentionKind::AgentOffline || self.projects.is_empty();
+        let place = kind != AttentionKind::RunnerOffline || self.projects.is_empty();
         wanted && place && self.reach_of(kind).reads()
     }
 

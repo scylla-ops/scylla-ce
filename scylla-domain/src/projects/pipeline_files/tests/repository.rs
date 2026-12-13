@@ -4,11 +4,11 @@ use std::path::Path;
 
 use crate::projects::pipeline_files::{lookup, parse, TreeEntry};
 
-/// The labels of the platforms in the automatic labels of an agent.
+/// The labels of the platforms in the automatic labels of a runner.
 const PLATFORMS: [&str; 3] = ["linux", "macos", "windows"];
 
 /// Each pipeline file of this repository reads with no error and asks the label of one platform,
-/// so an agent of another platform never takes its jobs.
+/// so a runner of another platform never takes its jobs.
 #[test]
 fn each_file_of_this_repository_asks_one_platform() {
     // given
@@ -30,7 +30,7 @@ fn each_file_of_this_repository_asks_one_platform() {
             let text = std::fs::read_to_string(root.join(&file.path)).unwrap();
             let pipeline = parse(&file.path, &file.key, file.format, &text)
                 .unwrap_or_else(|errors| panic!("{}: {errors:?}", file.path));
-            let labels = pipeline.agent_labels.texts();
+            let labels = pipeline.runner_labels.texts();
             let asked = labels
                 .into_iter()
                 .filter(|label| PLATFORMS.contains(&label.as_str()))

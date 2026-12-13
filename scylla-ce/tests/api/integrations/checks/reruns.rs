@@ -47,7 +47,7 @@ async fn a_rerequested_check_run_runs_its_job_again(pool: PgPool) {
 }
 
 /// The new run of a re-run on GitHub makes its check run in the state `queued`, and moves it to
-/// `in_progress` when the agent starts the run.
+/// `in_progress` when the runner starts the run.
 #[sqlx::test(migrations = false)]
 async fn a_rerequested_check_run_goes_back_to_in_progress(pool: PgPool) {
     // given
@@ -58,13 +58,13 @@ async fn a_rerequested_check_run_goes_back_to_in_progress(pool: PgPool) {
     app.cancel_job(linked.owner, &job).await.unwrap();
     app.wait_for_sent_state(linked.owner, &job, "cancelled")
         .await;
-    let mut agent = app.run_agent(linked.owner, linked.workspace).await;
+    let mut runner = app.run_runner(linked.owner, linked.workspace).await;
     let body = rerequested("check_run", SHA, Some(&job));
     post_github(&app, "check_run", "d-again", &body).await;
     let created = wait_for_requests(&fake, "POST", CHECK_RUNS, 2).await;
 
     // when
-    let new = agent.start_next_job().await;
+    let new = runner.start_next_job().await;
     app.wait_for_sent_state(linked.owner, &new, "in_progress")
         .await;
 

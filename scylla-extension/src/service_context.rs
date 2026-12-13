@@ -18,8 +18,8 @@ pub struct ServiceContext<'a> {
     pub(crate) notifier: &'a Arc<dyn Notifier>,
     /// The edition that runs.
     pub(crate) edition: &'a Edition,
-    /// The image of the agent, with its tag.
-    pub(crate) agent_image: &'a str,
+    /// The image of the runner, with its tag.
+    pub(crate) runner_image: &'a str,
 }
 
 impl ServiceContext<'_> {
@@ -68,8 +68,8 @@ impl ServiceContext<'_> {
         self.edition.capabilities()
     }
 
-    /// Returns the image of the agent, with its tag.
-    pub fn agent_image(&self) -> &str {
-        self.agent_image
+    /// Returns the image of the runner, with its tag.
+    pub fn runner_image(&self) -> &str {
+        self.runner_image
     }
 }

@@ -279,7 +279,7 @@ impl TestApp {
         (key, token)
     }
 
-    /// Calls `OpenStream` with a token. Returns the sender of the agent messages and the
+    /// Calls `OpenStream` with a token. Returns the sender of the runner messages and the
     /// stream of the server messages.
     pub async fn open_stream(
         &self,

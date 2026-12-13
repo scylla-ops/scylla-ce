@@ -165,7 +165,7 @@ pub(crate) async fn others_on_scope(
 }
 
 /// Returns the kind of each actor, with the display name, the handle and the avatar of a user, or
-/// the name, the icon and the agent flag of an App. The role of each entry is empty.
+/// the name, the icon and the runner flag of an App. The role of each entry is empty.
 pub(crate) async fn profiles(
     tx: &mut Tx<'_>,
     actors: &[ActorId],

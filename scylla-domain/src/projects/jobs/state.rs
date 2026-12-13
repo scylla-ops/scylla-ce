@@ -1,4 +1,4 @@
-//! The state machine of a job, of its checkout and of its nodes: the events of the agent, the
+//! The state machine of a job, of its checkout and of its nodes: the events of the runner, the
 //! approval of a job from a fork, and the end of a job.
 
 use time::OffsetDateTime;
@@ -46,10 +46,10 @@ impl NodeRun {
     }
 }
 
-/// An event of the agent about a job that it runs.
+/// An event of the runner about a job that it runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JobEvent {
-    /// The agent starts the job.
+    /// The runner starts the job.
     JobStarted,
     /// A node starts its first attempt.
     NodeStarted(NodeId),
@@ -84,16 +84,16 @@ pub enum JobEvent {
     JobCompleted,
     /// The job failed.
     JobFailed(String),
-    /// The agent starts the checkout of the code.
+    /// The runner starts the checkout of the code.
     CheckoutStarted,
-    /// The checkout completed: the agent starts the nodes.
+    /// The checkout completed: the runner starts the nodes.
     CheckoutCompleted,
     /// The checkout failed, with the error.
     CheckoutFailed(String),
 }
 
 impl Job {
-    /// Applies an event of the agent at `now`. An event that does not fit the state gives
+    /// Applies an event of the runner at `now`. An event that does not fit the state gives
     /// `NotAllowed` and changes nothing.
     pub fn apply(&mut self, event: &JobEvent, now: OffsetDateTime) -> Result<(), DomainError> {
         match event {

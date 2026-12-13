@@ -31,7 +31,7 @@ impl TestApp {
         Ok(response.job.expect("job in response"))
     }
 
-    /// Makes a pending job with no agent a job from the fork `evil/app` on the pull request 57 at
+    /// Makes a pending job with no runner a job from the fork `evil/app` on the pull request 57 at
     /// the commit `sha`, that waits for an approval. No report records the change.
     pub async fn make_fork_job_wait(&self, job: &str, sha: &str) {
         self.insert_job_source(job, sha, "feature", "pull_request")
@@ -46,6 +46,6 @@ impl TestApp {
         .execute(&self.pool)
         .await
         .expect("make a job wait for an approval");
-        assert_eq!(changed.rows_affected(), 1, "a pending job with no agent");
+        assert_eq!(changed.rows_affected(), 1, "a pending job with no runner");
     }
 }

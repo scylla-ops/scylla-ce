@@ -16,7 +16,7 @@ use tonic::{Request, Response, Status};
 
 use super::{convert, service, tail};
 use crate::api::parse;
-use crate::features::identity::agents::Registry;
+use crate::features::identity::runners::Registry;
 use crate::features::projects::pipelines::access;
 use crate::Error;
 
@@ -43,7 +43,7 @@ pub(crate) struct JobsGrpc {
     hooks: Arc<Hooks>,
     /// The access gate.
     pub(super) gate: Arc<dyn Gate>,
-    /// The open streams of the agents.
+    /// The open streams of the runners.
     pub(super) registry: Arc<Registry>,
 }
 

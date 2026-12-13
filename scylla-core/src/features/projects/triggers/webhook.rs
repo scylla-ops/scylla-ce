@@ -39,7 +39,7 @@ const DELIVERIES: [&str; 2] = ["x-scylla-delivery", "x-github-delivery"];
 /// What the route uses.
 #[derive(Clone)]
 pub(crate) struct Webhooks {
-    /// What the Git integration shares: the pool, the hooks, the open streams of the agents, the
+    /// What the Git integration shares: the pool, the hooks, the open streams of the runners, the
     /// key of the secrets, and the commit of a fire of a file pipeline.
     vcs: IntegrationContext,
     /// The requests of each trigger in the current window.

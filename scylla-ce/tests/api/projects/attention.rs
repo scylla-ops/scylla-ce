@@ -1,6 +1,6 @@
 //! The tests of the open items of the dashboard ("Needs you"): the jobs and the fires that stay
 //! open until a later good run, the new items and the pages. The kinds that a caller reads, the
-//! approvals, the agents and the bad requests are in `attention_access.rs`.
+//! approvals, the runners and the bad requests are in `attention_access.rs`.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -117,7 +117,7 @@ pub(super) fn items(response: &ListAttentionItemsResponse) -> Vec<(AttentionKind
     let subject = |subject: &Subject| match subject {
         Subject::Job(job) => text(&job.id).to_owned(),
         Subject::Fire(fire) => text(&fire.id).to_owned(),
-        Subject::Agent(agent) => text(&agent.id).to_owned(),
+        Subject::Agent(runner) => text(&runner.id).to_owned(),
     };
     let items = response.items.iter();
     items

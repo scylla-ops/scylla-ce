@@ -42,7 +42,7 @@ pub(crate) async fn workspace_limit(tx: &mut Tx<'_>) -> Result<u32, sqlx::Error>
     Ok(store::get(tx).await?.workspace_limit)
 }
 
-/// Returns the number of jobs of one pipeline that wait for an agent, or 0 for no limit, in the
+/// Returns the number of jobs of one pipeline that wait for a runner, or 0 for no limit, in the
 /// transaction of the caller.
 pub(crate) async fn pending_jobs_limit(tx: &mut Tx<'_>) -> Result<u32, sqlx::Error> {
     Ok(store::get(tx).await?.pending_jobs_limit)

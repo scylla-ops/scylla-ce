@@ -1,5 +1,5 @@
-//! The SQL of the jobs that the agents hold: the jobs of a pipeline, of an agent, of the
-//! agents that went away, and their number for each agent.
+//! The SQL of the jobs that the runners hold: the jobs of a pipeline, of a runner, of the
+//! runners that went away, and their number for each runner.
 
 use std::collections::HashMap;
 
@@ -9,7 +9,7 @@ use scylla_domain::projects::pipelines::PipelineId;
 use scylla_extension::Tx;
 use time::OffsetDateTime;
 
-/// Returns the jobs of a pipeline that an agent holds and that did not end, with their agent.
+/// Returns the jobs of a pipeline that a runner holds and that did not end, with their runner.
 pub(crate) async fn held_in_pipeline(
     tx: &mut Tx<'_>,
     pipeline: PipelineId,
@@ -27,19 +27,19 @@ pub(crate) async fn held_in_pipeline(
         .collect())
 }
 
-/// Returns the ids of the jobs that an agent holds and that did not end.
-pub(crate) async fn held_by(tx: &mut Tx<'_>, agent: AppId) -> Result<Vec<JobId>, sqlx::Error> {
+/// Returns the ids of the jobs that a runner holds and that did not end.
+pub(crate) async fn held_by(tx: &mut Tx<'_>, runner: AppId) -> Result<Vec<JobId>, sqlx::Error> {
     let ids = sqlx::query_scalar!(
         "SELECT id FROM jobs WHERE agent_id = $1 AND status IN ('pending', 'running') ORDER BY id",
-        agent.to_db(),
+        runner.to_db(),
     )
     .fetch_all(&mut **tx)
     .await?;
     Ok(ids.into_iter().map(JobId::from_db).collect())
 }
 
-/// Returns the jobs that did not end and whose agent was last seen before `before`, with their
-/// agent.
+/// Returns the jobs that did not end and whose runner was last seen before `before`, with their
+/// runner.
 pub(crate) async fn held_by_stale(
     tx: &mut Tx<'_>,
     before: OffsetDateTime,
@@ -58,13 +58,13 @@ pub(crate) async fn held_by_stale(
         .collect())
 }
 
-/// Returns the number of jobs that each agent of `agents` holds and that did not end. An agent
+/// Returns the number of jobs that each runner of `runners` holds and that did not end. A runner
 /// with no job is not in the map.
 pub(crate) async fn counts(
     tx: &mut Tx<'_>,
-    agents: &[AppId],
+    runners: &[AppId],
 ) -> Result<HashMap<AppId, u32>, sqlx::Error> {
-    let ids: Vec<uuid::Uuid> = agents.iter().map(|id| id.to_db()).collect();
+    let ids: Vec<uuid::Uuid> = runners.iter().map(|id| id.to_db()).collect();
     let rows = sqlx::query!(
         r#"SELECT agent_id AS "agent_id!", count(*) AS "count!" FROM jobs
            WHERE agent_id = ANY($1) AND status IN ('pending', 'running') GROUP BY agent_id"#,

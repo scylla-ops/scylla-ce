@@ -1,5 +1,5 @@
 //! What the parts of the Git integration share: the pool, the gate, the hooks, the open streams
-//! of the agents, the key of the secrets, the settings and the clients of the providers, the
+//! of the runners, the key of the secrets, the settings and the clients of the providers, the
 //! public URLs, and the wake of the sender of the reports.
 
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use tokio::sync::Notify;
 
 use crate::features::identity::accounts::{AccountContext, AccountSettings};
-use crate::features::identity::agents::Registry;
+use crate::features::identity::runners::Registry;
 use crate::infra::secret::Sealer;
 use crate::infra::vcs::{VcsClients, VcsOptions};
 use crate::Error;
@@ -23,7 +23,7 @@ pub(crate) struct IntegrationContext {
     pub(crate) gate: Arc<dyn Gate>,
     /// The hooks of the edition.
     pub(crate) hooks: Arc<Hooks>,
-    /// The open streams of the agents.
+    /// The open streams of the runners.
     pub(crate) registry: Arc<Registry>,
     /// The key of the secrets: the tokens and the webhook secrets of the providers.
     pub(crate) sealer: Option<Arc<Sealer>>,
@@ -39,7 +39,7 @@ pub(crate) struct IntegrationContext {
 }
 
 impl IntegrationContext {
-    /// Makes the context from what the account routes share, the open streams of the agents and
+    /// Makes the context from what the account routes share, the open streams of the runners and
     /// the settings of the providers.
     pub(crate) fn new(
         accounts: &AccountContext,

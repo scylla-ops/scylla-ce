@@ -104,7 +104,7 @@ fn assert_reason<T: std::fmt::Debug>(result: Result<T, Status>, reason: &str) {
     assert_eq!(info.reason, reason);
 }
 
-/// An approval makes the job pending with the editor and the time, and an agent that waits gets
+/// An approval makes the job pending with the editor and the time, and a runner that waits gets
 /// it. The job runs with an empty value for each secret, and `SCYLLA_GIT_FORK` is true.
 #[sqlx::test(migrations = false)]
 async fn approve_job_runs_the_job_with_no_secret_value(pool: PgPool) {

@@ -61,7 +61,7 @@ async fn delete_workspace_needs_an_owner(pool: PgPool) {
     assert_eq!(app.visible_workspaces(admin).await.unwrap(), ["Personal"]);
 }
 
-/// A workspace with a project or an agent stays: `WORKSPACE_NOT_EMPTY`. With no project left,
+/// A workspace with a project or a runner stays: `WORKSPACE_NOT_EMPTY`. With no project left,
 /// it goes.
 #[sqlx::test(migrations = false)]
 async fn delete_workspace_needs_an_empty_workspace(pool: PgPool) {
@@ -69,24 +69,24 @@ async fn delete_workspace_needs_an_empty_workspace(pool: PgPool) {
     let app = app(pool).await;
     let owner = app.user().await;
     let with_project = app.create_workspace(owner, "projects").await.unwrap();
-    let with_agent = app.create_workspace(owner, "agents").await.unwrap();
-    let (projects, agents) = (text(&with_project.id), text(&with_agent.id));
+    let with_runner = app.create_workspace(owner, "agents").await.unwrap();
+    let (projects, runners) = (text(&with_project.id), text(&with_runner.id));
     let project = app
         .create_project_in(owner, WorkspaceId::parse(projects).unwrap(), "alpha")
         .await
         .unwrap();
-    app.app_in(owner, WorkspaceId::parse(agents).unwrap(), true)
+    app.app_in(owner, WorkspaceId::parse(runners).unwrap(), true)
         .await;
 
     // when
     let full = app.delete_workspace(owner, projects).await;
-    let agent = app.delete_workspace(owner, agents).await;
+    let runner = app.delete_workspace(owner, runners).await;
     app.delete_project(owner, text(&project.id)).await.unwrap();
     let emptied = app.delete_workspace(owner, projects).await;
 
     // then
     assert_refused(full, "WORKSPACE_NOT_EMPTY");
-    assert_refused(agent, "WORKSPACE_NOT_EMPTY");
+    assert_refused(runner, "WORKSPACE_NOT_EMPTY");
     assert!(emptied.is_ok(), "{emptied:?}");
 }
 

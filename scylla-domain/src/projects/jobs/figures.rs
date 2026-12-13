@@ -39,7 +39,7 @@ pub struct Figures {
     pub p50_duration: Option<Duration>,
     /// The 95th percentile of the same times.
     pub p95_duration: Option<Duration>,
-    /// The median wait for an agent of the jobs that started: from the creation, or from the
+    /// The median wait for a runner of the jobs that started: from the creation, or from the
     /// approval of a job from a fork, to the start.
     pub p50_queue: Option<Duration>,
     /// The 95th percentile of the same waits.
@@ -111,8 +111,8 @@ pub enum GroupBy {
     Project,
     /// One group for each pipeline.
     Pipeline,
-    /// One group for each agent. A job with no agent is in no group.
-    Agent,
+    /// One group for each runner. A job with no runner is in no group.
+    Runner,
     /// One group for each origin.
     Origin,
 }
@@ -138,8 +138,8 @@ pub enum GroupKey {
     Project(ProjectId),
     /// A pipeline.
     Pipeline(PipelineId),
-    /// An agent.
-    Agent(AppId),
+    /// A runner.
+    Runner(AppId),
     /// An origin.
     Origin(JobOrigin),
 }
@@ -151,7 +151,7 @@ impl GroupKey {
         match self {
             Self::Project(id) => id.to_bytes(),
             Self::Pipeline(id) => id.to_bytes(),
-            Self::Agent(id) => id.to_bytes(),
+            Self::Runner(id) => id.to_bytes(),
             Self::Origin(origin) => {
                 let place = JobOrigin::ALL.iter().position(|one| one == origin);
                 (place.unwrap_or(usize::MAX) as u128).to_be_bytes()
@@ -190,7 +190,7 @@ pub struct Bucket {
     pub figures: Figures,
 }
 
-/// The jobs of one project, pipeline, agent or origin.
+/// The jobs of one project, pipeline, runner or origin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Group {
     /// The key.

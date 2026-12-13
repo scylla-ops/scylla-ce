@@ -10,7 +10,7 @@ use sqlx::PgPool;
 
 use super::super::queue;
 
-/// Inserts `count` jobs of a pipeline that wait for an agent, with no route. Returns their ids,
+/// Inserts `count` jobs of a pipeline that wait for a runner, with no route. Returns their ids,
 /// oldest first.
 async fn waiting(
     pool: &PgPool,
@@ -36,7 +36,7 @@ async fn waiting(
     ids
 }
 
-/// Returns the ids of the jobs of a pipeline that wait for an agent, oldest first, and the number
+/// Returns the ids of the jobs of a pipeline that wait for a runner, oldest first, and the number
 /// of its dropped jobs.
 async fn queue_of(pool: &PgPool, pipeline: PipelineId) -> (Vec<JobId>, i64) {
     let waiting = sqlx::query_scalar!(

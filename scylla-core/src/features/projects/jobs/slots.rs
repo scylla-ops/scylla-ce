@@ -1,7 +1,7 @@
-//! The busy slots of the agents of a workspace for the dashboard: one transaction reads the time
+//! The busy slots of the runners of a workspace for the dashboard: one transaction reads the time
 //! zone of the workspace, then the busy time of the jobs in each part of the period.
 
-use scylla_domain::identity::agents::{self, SlotQuery, SlotUsage};
+use scylla_domain::identity::runners::{self, SlotQuery, SlotUsage};
 use sqlx::PgPool;
 
 use super::store::{figures, slots};
@@ -22,8 +22,8 @@ pub(crate) async fn usage(pool: &PgPool, query: SlotQuery) -> Result<SlotUsage, 
     };
 
     // Add the busy time of the jobs in each part of the period.
-    let bounds = agents::bounds(query.period, &starts);
-    let found = slots::busy(&mut tx, query.workspace, query.agent, &bounds, query.end()).await?;
+    let bounds = runners::bounds(query.period, &starts);
+    let found = slots::busy(&mut tx, query.workspace, query.runner, &bounds, query.end()).await?;
     tx.commit().await?;
     Ok(SlotUsage::of_parts(&query, &starts, &bounds, &found, zone))
 }

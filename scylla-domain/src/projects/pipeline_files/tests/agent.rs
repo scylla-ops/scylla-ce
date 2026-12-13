@@ -1,9 +1,9 @@
-//! Tests of the key `agent` of a pipeline file: the labels that the agent of a job must have.
+//! Tests of the key `runner` of a pipeline file: the labels that the runner of a job must have.
 
 use super::{at, error, read};
 use crate::projects::pipeline_files::FileFormat;
 
-/// The labels of the key `agent` read the same in each format. A file with no key `agent` asks
+/// The labels of the key `runner` read the same in each format. A file with no key `runner` asks
 /// no label.
 #[test]
 fn the_labels_read_in_each_format() {
@@ -20,8 +20,8 @@ fn the_labels_read_in_each_format() {
         (FileFormat::Yaml, yaml),
         (FileFormat::Json, json),
     ]
-    .map(|(format, text)| read(format, text).unwrap().agent_labels.texts());
-    let none = read(FileFormat::Toml, plain).unwrap().agent_labels;
+    .map(|(format, text)| read(format, text).unwrap().runner_labels.texts());
+    let none = read(FileFormat::Toml, plain).unwrap().runner_labels;
 
     // then
     for one in labels {
@@ -73,9 +73,9 @@ fn a_file_asks_at_most_16_labels() {
     assert_eq!(error.message, "must have at most 16 items");
 }
 
-/// The key `agent` has no other key than `labels`.
+/// The key `runner` has no other key than `labels`.
 #[test]
-fn an_unknown_key_of_the_agent_is_refused() {
+fn an_unknown_key_of_the_runner_is_refused() {
     // given
     let text = "version: 1\nagent:\n  os: linux\nnodes:\n  - id: build\n    exec: [make]\n";
 

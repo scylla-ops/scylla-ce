@@ -7,10 +7,59 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Added
+
+- The hello of a runner tells its program, the version of the program and the labels that it
+  suggests (`Host.program`, `Host.program_version`, `Host.suggested_labels`). The server checks
+  them, stores them at each hello (migration `20261028000046_runner_program`), and `GetApp` and
+  `ListApps` return them. A runner of 0.7.7 tells none. The program is a claim for display only. A
+  suggested label never places a job: an admin gives it with `SetAppLabels`. `scylla-runner` tells
+  the program `scylla-runner`.
+- The library `scylla-runner-sdk`: build a runner of your own in Rust, with hooks before and after
+  each job and each run node, and an executor that runs the attempts of the nodes. The official
+  runner `scylla-runner` is built on it, with no hook and `LocalExecutor`. The job hooks and the
+  session write on the log node `.runner`. The guide is `scylla-runner-sdk/README.md`. The next
+  minor version, 0.8.0, is the first version with the library.
+- `scylla-proto` and `scylla-runner-sdk` are ready for crates.io. The package of `scylla-proto`
+  builds with no `protoc` and no submodule. At a tag `v*`, the release workflow publishes the two
+  crates when the secret `CARGO_REGISTRY_TOKEN` exists (`scripts/publish-crates.sh`).
+
+### Changed
+
+- The agent is now the runner, in the names and in the texts: the crate and binary `scylla-runner`,
+  the image `ghcr.io/scylla-ops/scylla-runner`, the archives `scylla-runner-<target>`, the systemd
+  unit `scylla-runner.service`, the Windows service `ScyllaRunner` and the task
+  `ScyllaRunner-<user>`, the variables `SCYLLA_RUNNER_*` and the server flags `--runner-downloads-url`
+  and `--runner-image`. The old names still work, and the new name wins when both are set. The runner
+  uses its old folder (`~/.scylla-agent`, `/var/lib/scylla-agent`, `%LOCALAPPDATA%\scylla-agent`)
+  when the new one does not exist. `install.sh --update` and `install.ps1 -Update` replace an old
+  install and keep its join. The protos, the database, the role key `agent`, the key `agent` of a
+  pipeline file and the volume of the image do not change.
+- The log lines of the runner process have the targets of the modules of `scylla-runner-sdk`, for
+  example `scylla_runner_sdk::stream::session`, and no longer `scylla_runner::...`. Change a
+  `RUST_LOG` filter on `scylla_runner` to `scylla_runner_sdk`.
+- The server accepts the log lines of the node `.runner` for each job: the lines of the hooks and
+  the executor of a runner.
+
 ### Fixed
 
 - The GitHub push of an annotated tag starts its run on the commit of the tag. Before, the run took
   the sha of the tag object, and its checkout failed ("HEAD is …, not the commit …").
+
+### Security
+
+- A container node can no longer set a variable that the container runtime program reads on the
+  host: `PATH`, `HOME`, `TMPDIR`, `GCONV_PATH`, `GODEBUG`, `SSL_CERT_FILE`, `SSL_CERT_DIR`,
+  `REGISTRY_AUTH_FILE`, `REGISTRIES_CONFIG_PATH`, `NOTIFY_SOCKET`, `HTTP_PROXY`, `HTTPS_PROXY`,
+  `NO_PROXY`, `ALL_PROXY`, `SYSTEMROOT`, `WINDIR`, `COMSPEC`, `PATHEXT`, `TEMP`, `TMP`,
+  `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMDATA`, `PROGRAMFILES`, `PROGRAMFILES(X86)`,
+  `PROGRAMW6432` and `ALLUSERSPROFILE`, and each name that starts with `LD_`, `DYLD_`, `DOCKER_`,
+  `CONTAINER_`, `CONTAINERS_`, `_CONTAINERS_`, `PODMAN_`, `BUILDAH_`, `XDG_`, `STORAGE_`, `LISTEN_`,
+  `DBUS_`, `OTEL_` or `=`. The check has no regard to case. Before, a pipeline, a secret or a hook
+  could change the `docker` or `podman` program that ran, or its daemon. The attempt now fails
+  before the runtime starts. A pipeline that sets `PATH` or a proxy for a container must change. Put
+  a proxy for containers in the settings of the runtime, for example the `proxies` key of the Docker
+  client configuration. A process node does not change.
 
 ## [0.7.7] - 2026-12-07
 

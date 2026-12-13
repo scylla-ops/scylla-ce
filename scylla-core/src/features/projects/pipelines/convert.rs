@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use scylla_domain::identity::agents::AgentLabels;
+use scylla_domain::identity::runners::RunnerLabels;
 use scylla_domain::projects::pipeline_files::CheckoutSettings;
 use scylla_domain::projects::pipelines::{
     EnvValue, EnvVar, Node, NodeId, Nodes, Pipeline, PipelineLayout, Position, Runtime, Shell, Step,
@@ -17,10 +17,10 @@ use super::switch;
 use crate::api::parse::{self, ToProto};
 use crate::Error;
 
-/// Reads the agent settings of a request. A bad label gives `INVALID_ARGUMENT` with its path,
-/// for example `agent.labels[1]`.
-pub(crate) fn agent_labels(agent: pb::AgentSettings) -> Result<AgentLabels, Error> {
-    AgentLabels::parse(agent.labels).map_err(|(index, error)| {
+/// Reads the runner settings of a request. A bad label gives `INVALID_ARGUMENT` with its path,
+/// for example `runner.labels[1]`.
+pub(crate) fn runner_labels(runner: pb::AgentSettings) -> Result<RunnerLabels, Error> {
+    RunnerLabels::parse(runner.labels).map_err(|(index, error)| {
         let field = match index {
             Some(index) => format!("agent.labels[{index}]"),
             None => "agent.labels".to_owned(),
@@ -29,8 +29,8 @@ pub(crate) fn agent_labels(agent: pb::AgentSettings) -> Result<AgentLabels, Erro
     })
 }
 
-/// Returns the proto of the agent settings of a pipeline.
-pub(crate) fn agent_of(labels: &AgentLabels) -> pb::AgentSettings {
+/// Returns the proto of the runner settings of a pipeline.
+pub(crate) fn runner_of(labels: &RunnerLabels) -> pb::AgentSettings {
     pb::AgentSettings {
         labels: labels.texts(),
     }
@@ -244,7 +244,7 @@ impl ToProto<pb::Pipeline> for Pipeline {
             file_key: file.key,
             file_path: file.path,
             checkout: Some(checkout_of(self.checkout)),
-            agent: Some(agent_of(&self.agent_labels)),
+            agent: Some(runner_of(&self.runner_labels)),
             key,
             key_taken_at: self.key_taken_at.map(parse::timestamp),
             git_events_allowed_at: git_events.map(|opt_in| parse::timestamp(opt_in.at)),

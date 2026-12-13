@@ -1,7 +1,7 @@
 //! Tests of the export of a pipeline to a file, and of the JSON Schema of the files.
 
 use super::{read, TOML};
-use crate::identity::agents::AgentLabels;
+use crate::identity::runners::RunnerLabels;
 use crate::projects::git_rules::{GitRules, PullRequestAction, PullRequestRule, PushRule, TagRule};
 use crate::projects::pipeline_files::{json_schema, CheckoutSettings, FileFormat, FilePipeline};
 use crate::projects::pipelines::{
@@ -77,7 +77,7 @@ fn pipeline() -> FilePipeline {
             submodules: true,
             lfs: true,
         },
-        agent_labels: AgentLabels::parse(vec!["deploy".to_owned(), "linux".to_owned()]).unwrap(),
+        runner_labels: RunnerLabels::parse(vec!["deploy".to_owned(), "linux".to_owned()]).unwrap(),
         nodes: Nodes::parse(vec![node("build", &[]), lint]).unwrap(),
     }
 }

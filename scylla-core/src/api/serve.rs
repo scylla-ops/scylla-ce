@@ -19,8 +19,8 @@ use tonic_web::GrpcWebLayer;
 use super::request_log::RequestLog;
 use crate::access::{Access, OperationLayer};
 use crate::features::identity::accounts::{self, AccountContext, AccountSettings};
-use crate::features::identity::agents::{self, Registry};
 use crate::features::identity::providers::{self, Providers};
+use crate::features::identity::runners::{self, Registry};
 use crate::features::identity::tokens;
 use crate::features::identity::{admins, apps, personal_tokens};
 use crate::features::integrations::{self, IntegrationContext};
@@ -64,10 +64,10 @@ pub struct ServeOptions {
     pub log_client_ip: LogClientIp,
     /// The folder of the built web app, if the server serves it.
     pub web_dir: Option<std::path::PathBuf>,
-    /// The folder of the downloads of the agent, for the install scripts.
-    pub agent_downloads: String,
-    /// The image of the agent, with its tag, that `GetCapabilities` gives.
-    pub agent_image: String,
+    /// The folder of the downloads of the runner, for the install scripts.
+    pub runner_downloads: String,
+    /// The image of the runner, with its tag, that `GetCapabilities` gives.
+    pub runner_image: String,
     /// The settings of the Git providers: their URLs and the GitHub App of the server.
     pub vcs: VcsOptions,
 }
@@ -86,8 +86,8 @@ impl Default for ServeOptions {
             retention: RetentionSettings::default(),
             log_client_ip: LogClientIp::default(),
             web_dir: None,
-            agent_downloads: agents::AGENT_DOWNLOADS.to_owned(),
-            agent_image: agents::AGENT_IMAGE.to_owned(),
+            runner_downloads: runners::RUNNER_DOWNLOADS.to_owned(),
+            runner_image: runners::RUNNER_IMAGE.to_owned(),
             vcs: VcsOptions::default(),
         }
     }
@@ -134,8 +134,8 @@ pub async fn run(config: &Config, edition: Edition) -> Result<(), Error> {
         retention: config.retention.clone(),
         log_client_ip: config.log_client_ip,
         web_dir: config.web_dir.clone(),
-        agent_downloads: config.agent_downloads_url.trim_end_matches('/').to_owned(),
-        agent_image: config.agent_image.clone(),
+        runner_downloads: config.runner_downloads_url.trim_end_matches('/').to_owned(),
+        runner_image: config.runner_image.clone(),
         vcs,
     };
     let stop = super::layers::stop_signal();
@@ -170,7 +170,7 @@ pub async fn serve(
 ) -> Result<(), Error> {
     // Make what the account routes share, and the clients of the identity providers.
     let log = RequestLog::new(options.accounts.trust_forwarded, options.log_client_ip);
-    let install = agents::install_router(&options.accounts.api_url, &options.agent_downloads);
+    let install = runners::install_router(&options.accounts.api_url, &options.runner_downloads);
     let gate: Arc<dyn Gate> = access;
     let ctx = AccountContext {
         schema: edition.authz_model().clone(),
@@ -205,12 +205,12 @@ pub async fn serve(
         options.sealer.clone(),
     ));
 
-    // Add the services that share the open streams of the agents.
+    // Add the services that share the open streams of the runners.
     let registry = Arc::new(Registry::default());
     let (hooks, share) = (edition.hooks(), || Arc::clone(&registry));
     routes.add_service(apps::server(pool.clone(), Arc::clone(&gate), share()));
     let vcs = IntegrationContext::new(&ctx, share(), options.vcs)?;
-    routes.add_service(agents::server(&vcs));
+    routes.add_service(runners::server(&vcs));
     routes.add_service(pipelines::server(&vcs));
     let jobs = jobs::server(pool.clone(), Arc::clone(&hooks), Arc::clone(&gate), share());
     routes.add_service(jobs);
@@ -237,7 +237,7 @@ pub async fn serve(
     tasks.extend(super::tasks::spawn(&pool, edition.tasks()));
     let webhooks = Webhooks::new(&vcs);
     let notifier: Arc<dyn Notifier> = Arc::new(PgNotifier { pool: pool.clone() });
-    edition.add_services(&mut routes, &pool, &gate, &notifier, &options.agent_image);
+    edition.add_services(&mut routes, &pool, &gate, &notifier, &options.runner_image);
 
     // Log the calls inside gRPC-Web, then add the browser routes and the JSON gateway.
     let grpc = routes

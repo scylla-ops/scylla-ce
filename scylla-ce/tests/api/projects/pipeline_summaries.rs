@@ -169,7 +169,7 @@ async fn list_pipeline_summaries_reads_the_default_branch(pool: PgPool) {
 }
 
 /// The live state of a pipeline is the state of its jobs that run or wait: running first, then a
-/// wait for an agent, then a wait for an approval. A job that waits for an agent is not running.
+/// wait for a runner, then a wait for an approval. A job that waits for a runner is not running.
 /// The deprecated `active` keeps its meaning for the old clients: a job runs or waits.
 #[sqlx::test(migrations = false)]
 #[expect(deprecated)]

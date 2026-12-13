@@ -149,7 +149,7 @@ pub(crate) async fn export(
         &pipeline.nodes,
         &rules,
         &pipeline.checkout,
-        &pipeline.agent_labels,
+        &pipeline.runner_labels,
     );
     Ok(ExportedFile {
         content: document.write(format),

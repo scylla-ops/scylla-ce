@@ -8,7 +8,8 @@ members = [
     "scylla-core",
     "scylla-testkit",
     "scylla-ce",
-    "scylla-agent",
+    "scylla-runner",
+    "scylla-runner-sdk",
 ]
 
 [workspace.package]
@@ -25,13 +26,14 @@ unsafe_code = "forbid"
 missing_docs_in_private_items = "deny"
 
 [workspace.dependencies]
-scylla-agent = { path = "scylla-agent" }
+scylla-runner = { path = "scylla-runner" }
+scylla-runner-sdk = { path = "scylla-runner-sdk" }
 scylla-ce = { path = "scylla-ce" }
 scylla-core = { path = "scylla-core" }
 scylla-domain = { path = "scylla-domain" }
 scylla-extension = { path = "scylla-extension" }
 scylla-macros = { path = "scylla-macros" }
-scylla-proto = { path = "scylla-proto" }
+scylla-proto = { path = "scylla-proto", version = "=0.7.7" }
 scylla-testkit = { path = "scylla-testkit" }
 
 argon2 = "0.6.0"

@@ -42,7 +42,7 @@ pub(super) fn query(
 
     // Read the jobs to count.
     let workspace: WorkspaceId = parse::required(request.workspace_id, "workspace_id")?;
-    let agent: Option<AppId> = request
+    let runner: Option<AppId> = request
         .agent_id
         .map(|id| parse::field(id, "agent_id"))
         .transpose()?;
@@ -55,7 +55,7 @@ pub(super) fn query(
     let jobs = WorkspaceJobs {
         workspace,
         visible: None,
-        agent,
+        runner,
         projects: lists::ids(request.project_ids, "project_ids")?,
         pipelines: lists::ids(request.pipeline_ids, "pipeline_ids")?,
     };
@@ -87,7 +87,7 @@ fn group_by(group: pb::JobStatsGroup) -> Option<GroupBy> {
         pb::JobStatsGroup::Unspecified => None,
         pb::JobStatsGroup::Project => Some(GroupBy::Project),
         pb::JobStatsGroup::Pipeline => Some(GroupBy::Pipeline),
-        pb::JobStatsGroup::Agent => Some(GroupBy::Agent),
+        pb::JobStatsGroup::Agent => Some(GroupBy::Runner),
         pb::JobStatsGroup::Origin => Some(GroupBy::Origin),
     }
 }
@@ -152,7 +152,7 @@ fn group(group: Group) -> pb::JobGroup {
     let key = match group.key {
         GroupKey::Project(id) => pb::job_group::Key::Id(id.to_proto()),
         GroupKey::Pipeline(id) => pb::job_group::Key::Id(id.to_proto()),
-        GroupKey::Agent(id) => pb::job_group::Key::Id(id.to_proto()),
+        GroupKey::Runner(id) => pb::job_group::Key::Id(id.to_proto()),
         GroupKey::Origin(origin) => pb::job_group::Key::Origin(filter::origin(origin).into()),
     };
     pb::JobGroup {

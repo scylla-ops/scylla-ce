@@ -1,5 +1,5 @@
-//! The tests of the role `runner` on a project: an agent of some projects gets the jobs of these
-//! projects only, and an agent of the workspace gets the others.
+//! The tests of the role `runner` on a project: a runner of some projects gets the jobs of these
+//! projects only, and a runner of the workspace gets the others.
 
 use std::time::Duration;
 
@@ -7,14 +7,14 @@ use scylla_proto::pipelines::v1::JobStatus;
 use scylla_testkit::{exec_node, text, Role};
 use sqlx::PgPool;
 
-use super::runs::{agent, connect, pipeline};
+use super::runs::{connect, host, pipeline, runner};
 use crate::app;
 
-/// An agent with the role `runner` on one project, given with `Grant`, gets the job of this
-/// project before an older job of another project, and the other job waits for an agent of the
+/// A runner with the role `runner` on one project, given with `Grant`, gets the job of this
+/// project before an older job of another project, and the other job waits for a runner of the
 /// workspace.
 #[sqlx::test(migrations = false)]
-async fn an_agent_of_one_project_gets_only_its_jobs(pool: PgPool) {
+async fn a_runner_of_one_project_gets_only_its_jobs(pool: PgPool) {
     // given
     let app = app(pool).await;
     let nodes = || vec![exec_node("build", &[])];
@@ -30,17 +30,17 @@ async fn an_agent_of_one_project_gets_only_its_jobs(pool: PgPool) {
     let alpha_job = app.run_pipeline(owner, &alpha_pipeline).await.unwrap();
     let alpha_job = text(&alpha_job.id).to_owned();
     let (key, token) = app.app_in(owner, workspace, true).await;
-    let runner = key.actor().to_string();
-    app.grant_role(owner, Role::on("project", &alpha, "runner"), &runner)
+    let actor = key.actor().to_string();
+    app.grant_role(owner, Role::on("project", &alpha, "runner"), &actor)
         .await
         .unwrap();
 
     // when
-    let mut scoped = connect(&app, key, &token, 4, "", true).await;
+    let mut scoped = connect(&app, key, &token, host(4, ""), true).await;
     let given = scoped.dispatch().await;
     let more = scoped.next(Duration::from_millis(500)).await;
     let waiting = app.get_job(owner, &beta_job).await.unwrap();
-    let mut wide = agent(&app, owner, workspace, true, 4, "").await;
+    let mut wide = runner(&app, owner, workspace, true, 4, "").await;
     let other = wide.dispatch().await;
 
     // then

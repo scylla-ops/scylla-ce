@@ -30,8 +30,8 @@ pub struct WorkspaceJobs {
     pub workspace: WorkspaceId,
     /// The projects that the caller can see, or `None` for each project of the workspace.
     pub visible: Option<Vec<ProjectId>>,
-    /// Only the jobs of this agent.
-    pub agent: Option<AppId>,
+    /// Only the jobs of this runner.
+    pub runner: Option<AppId>,
     /// Only the jobs of these projects. Empty gives each project.
     pub projects: Vec<ProjectId>,
     /// Only the jobs of these pipelines. Empty gives each pipeline.

@@ -1,5 +1,5 @@
 //! The `TestApp` helpers of the GitHub check runs and their re-run: a wait for a state that a
-//! report sent, and an agent that runs a job to its end: all its nodes pass, or a node fails with
+//! report sent, and a runner that runs a job to its end: all its nodes pass, or a node fails with
 //! its log lines.
 
 use std::time::Duration;
@@ -30,15 +30,15 @@ const SENT_WAIT: Duration = Duration::from_secs(15);
 /// The time between two reads of a wait.
 const POLL: Duration = Duration::from_millis(100);
 
-/// An agent with no feature, on its open stream.
-pub struct RunAgent {
-    /// The messages of the agent.
+/// A runner with no feature, on its open stream.
+pub struct RunRunner {
+    /// The messages of the runner.
     up: Sender<OpenStreamRequest>,
     /// The messages of the server.
     down: Streaming<OpenStreamResponse>,
 }
 
-impl RunAgent {
+impl RunRunner {
     /// Takes the next dispatch, and starts its job. Returns the id of the job.
     pub async fn start_next_job(&mut self) -> String {
         let job = loop {
@@ -111,7 +111,7 @@ impl RunAgent {
         self.send(Up::Event(event)).await;
     }
 
-    /// Sends a message of the agent.
+    /// Sends a message of the runner.
     async fn send(&self, message: Up) {
         let message = OpenStreamRequest {
             message: Some(message),
@@ -141,10 +141,10 @@ impl TestApp {
         }
     }
 
-    /// Registers an agent with the role `runner` in a workspace and no feature, opens its
+    /// Registers a runner with the role `runner` in a workspace and no feature, opens its
     /// stream, and waits for the welcome.
-    pub async fn run_agent(&self, owner: ActorId, workspace: WorkspaceId) -> RunAgent {
-        // Register the agent with the role, and open its stream.
+    pub async fn run_runner(&self, owner: ActorId, workspace: WorkspaceId) -> RunRunner {
+        // Register the runner with the role, and open its stream.
         let (key, token) = self.app_in(owner, workspace, true).await;
         self.grant(&[PipelineHolder::RUNNER.of(workspace, key.actor())])
             .await;
@@ -164,6 +164,7 @@ impl TestApp {
             protocol: 2,
             build: String::new(),
             started_at: None,
+            ..Host::default()
         };
         let hello = Up::Hello(Hello {
             host: Some(host),
@@ -177,6 +178,6 @@ impl TestApp {
         let welcome = timeout(WAIT, down.message()).await.expect("a welcome");
         let message = welcome.expect("an open stream").expect("a message").message;
         assert!(matches!(message, Some(Down::Welcome(_))), "{message:?}");
-        RunAgent { up, down }
+        RunRunner { up, down }
     }
 }

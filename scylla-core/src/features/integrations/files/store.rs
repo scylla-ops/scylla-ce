@@ -27,8 +27,8 @@ pub(super) struct FileRow<'a> {
     pub(super) rules: Option<Value>,
     /// The checkout settings in JSON, or `None` for a file with errors.
     pub(super) checkout: Option<Value>,
-    /// The labels that the agent of a job must have: none for a file with errors.
-    pub(super) agent_labels: Vec<String>,
+    /// The labels that the runner of a job must have: none for a file with errors.
+    pub(super) runner_labels: Vec<String>,
     /// The errors in JSON, or `None` for a valid file.
     pub(super) errors: Option<Value>,
 }
@@ -121,7 +121,7 @@ pub(super) async fn upsert(
         row.rules,
         row.errors,
         row.checkout,
-        &row.agent_labels,
+        &row.runner_labels,
     )
     .execute(&mut **tx)
     .await?;
@@ -156,7 +156,7 @@ pub(super) async fn key_pipeline(
         row.rules,
         row.errors,
         row.checkout,
-        &row.agent_labels,
+        &row.runner_labels,
     )
     .execute(&mut **tx)
     .await?;

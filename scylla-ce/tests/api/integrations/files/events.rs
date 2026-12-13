@@ -163,7 +163,7 @@ async fn a_push_to_the_default_branch_syncs_the_file_pipelines(pool: PgPool) {
 
 /// A pull request adds a file with a typo in `needs`. Its key gets a pipeline that is not on the
 /// default branch, and a run that fails at once with no node and the errors of the file, so no
-/// agent runs it. GitHub gets the check run "Invalid pipeline file" with the line of the error.
+/// runner runs it. GitHub gets the check run "Invalid pipeline file" with the line of the error.
 /// A tag does not run an invalid file.
 #[sqlx::test(migrations = false)]
 async fn an_invalid_file_fails_its_run_and_reports_its_line(pool: PgPool) {

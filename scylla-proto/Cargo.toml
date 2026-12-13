@@ -3,7 +3,14 @@ name = "scylla-proto"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-publish.workspace = true
+publish = true
+description = "The wire types of Scylla CI/CD: the Rust code of its protos, and the protos."
+license = "FSL-1.1-ALv2"
+repository = "https://github.com/scylla-ops/scylla-ce"
+readme = "README.md"
+keywords = ["scylla", "ci", "protobuf", "grpc", "tonic"]
+categories = ["api-bindings", "network-programming"]
+include = ["/build.rs", "/src/", "/bundle/", "/README.md"]
 links = "scylla_proto"
 
 [lints]

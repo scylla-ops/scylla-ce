@@ -1,4 +1,4 @@
-//! The checkout of a job on an agent, with a short-lived token: an installation token of the
+//! The checkout of a job on a runner, with a short-lived token: an installation token of the
 //! GitHub App, or a GitLab deploy token that Scylla deletes when no job needs it.
 
 mod cleanup;

@@ -1,6 +1,6 @@
 //! The `TestApp` helpers of the commit context of the runs: a run on a branch, a tag or a SHA, the
 //! job lists with filters, a change of the source of a job, the GitHub App of the instance, and
-//! the first dispatch to an agent.
+//! the first dispatch to a runner.
 
 use std::time::Duration;
 
@@ -142,7 +142,7 @@ impl TestApp {
             .expect("give the App to a connection");
     }
 
-    /// Registers an agent with the role `runner` and the feature `checkout` in a workspace, opens
+    /// Registers a runner with the role `runner` and the feature `checkout` in a workspace, opens
     /// its stream, and returns the first dispatch that it gets in 10 seconds. The stream stays
     /// open while the sender lives.
     pub async fn first_dispatch(
@@ -150,7 +150,7 @@ impl TestApp {
         owner: ActorId,
         workspace: WorkspaceId,
     ) -> (Dispatch, Sender<OpenStreamRequest>) {
-        // Register the agent with the role, and open its stream.
+        // Register the runner with the role, and open its stream.
         let (key, token) = self.app_in(owner, workspace, true).await;
         self.grant(&[PipelineHolder::RUNNER.of(workspace, key.actor())])
             .await;
@@ -168,6 +168,7 @@ impl TestApp {
             protocol: 2,
             build: String::new(),
             started_at: None,
+            ..Host::default()
         };
         let hello = Up::Hello(Hello {
             host: Some(host),

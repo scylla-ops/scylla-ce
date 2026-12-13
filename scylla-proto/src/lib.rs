@@ -1,4 +1,4 @@
-//! The generated code of `proto/`, and the version text of a build of the server or of the agent.
+//! The generated code of `proto/`, and the version text of a build of the server or of the runner.
 //! Docs come from the proto comments, which the lint of `scylla-protos` checks.
 
 /// The activity API: the feed of the changes of a workspace.
@@ -152,8 +152,8 @@ pub mod platform {
 pub const FILE_DESCRIPTOR_SET: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/scylla_descriptors.bin"));
 
-/// The version text that a build of the server or of the agent reports: in `--version`, in the
-/// hello of the agent and in `GetCapabilities`. The downloads use the bare `CARGO_PKG_VERSION`.
+/// The version text that a build of the server or of the runner reports: in `--version`, in the
+/// hello of the runner and in `GetCapabilities`. The downloads use the bare `CARGO_PKG_VERSION`.
 pub mod version {
     use std::sync::LazyLock;
 

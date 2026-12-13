@@ -26,7 +26,7 @@ async fn list_access_shows_the_owners_and_the_roles(pool: PgPool) {
     let carol_id = text(&carol.id).to_owned();
     let workspace = app.workspace_of(owner).await;
     let id = workspace.to_string();
-    let agent = app.app_in(owner, workspace, true).await.0.actor();
+    let runner = app.app_in(owner, workspace, true).await.0.actor();
     app.grant_role(owner, Role::owner_of(&id), &partner.to_string())
         .await
         .unwrap();
@@ -37,7 +37,7 @@ async fn list_access_shows_the_owners_and_the_roles(pool: PgPool) {
     app.grant_role(
         owner,
         Role::on("workspace", &id, "viewer"),
-        &agent.to_string(),
+        &runner.to_string(),
     )
     .await
     .unwrap();
@@ -65,7 +65,7 @@ async fn list_access_shows_the_owners_and_the_roles(pool: PgPool) {
     let expected = [
         (carol_id.clone(), "admin"),
         (member.to_string(), "member"),
-        (agent.to_string(), "viewer"),
+        (runner.to_string(), "viewer"),
     ];
     assert_eq!(roles, expected);
     let carol = entries

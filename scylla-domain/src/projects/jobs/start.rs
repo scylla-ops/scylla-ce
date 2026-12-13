@@ -2,7 +2,7 @@
 
 use super::{Job, JobId, JobOrigin, NewJob, PipelineFileRef};
 use crate::identity::actors::ActorId;
-use crate::identity::agents::AgentLabels;
+use crate::identity::runners::RunnerLabels;
 use crate::integrations::sources::{JobSource, SourceEvent};
 use crate::projects::pipeline_files::{CheckoutSettings, FileError};
 use crate::projects::pipelines::{EnvValue, EnvVar, Node, Pipeline, PipelineId};
@@ -49,8 +49,8 @@ pub struct StartJob {
     pub file_errors: Vec<FileError>,
     /// The checkout settings of the pipeline. Only a job with a source has a checkout.
     pub checkout: CheckoutSettings,
-    /// The labels that the agent of the job must have.
-    pub agent_labels: AgentLabels,
+    /// The labels that the runner of the job must have.
+    pub runner_labels: RunnerLabels,
 }
 
 impl StartJob {
@@ -70,7 +70,7 @@ impl StartJob {
             pipeline_file: None,
             file_errors: Vec::new(),
             checkout: pipeline.checkout,
-            agent_labels: pipeline.agent_labels,
+            runner_labels: pipeline.runner_labels,
         }
     }
 
@@ -101,7 +101,7 @@ impl StartJob {
             pipeline_file: job.pipeline_file,
             file_errors: job.file_errors,
             checkout: job.checkout.map_or_else(no_checkout, |run| run.settings),
-            agent_labels: job.agent_labels,
+            runner_labels: job.runner_labels,
         }
     }
 
@@ -145,7 +145,7 @@ impl StartJob {
             pipeline_file: self.pipeline_file,
             file_errors: self.file_errors,
             checkout,
-            agent_labels: self.agent_labels,
+            runner_labels: self.runner_labels,
         }
     }
 }

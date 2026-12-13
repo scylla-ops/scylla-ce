@@ -1,8 +1,8 @@
 //! The handlers of `AppService` for the life of an App: its delete, its disable, its enable, and
 //! the labels and the icon of the admins.
 
-use scylla_domain::identity::agents::AgentLabels;
 use scylla_domain::identity::apps::{App, AppId};
+use scylla_domain::identity::runners::RunnerLabels;
 use scylla_domain::platform::images::IconChange;
 use scylla_proto::apps::v1 as pb;
 use tonic::Request;
@@ -49,7 +49,7 @@ impl AppsGrpc {
         let caller = self.gate.caller(&request).await?;
         let request = request.into_inner();
         let id: AppId = parse::required(request.app_id, "app_id")?;
-        let labels = AgentLabels::parse(request.labels).map_err(|(index, error)| {
+        let labels = RunnerLabels::parse(request.labels).map_err(|(index, error)| {
             let field = index.map_or("labels".to_owned(), |index| format!("labels[{index}]"));
             Error::invalid(field, error.to_string())
         })?;

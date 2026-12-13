@@ -32,7 +32,7 @@ pub(super) struct Output {
 pub(super) struct Tail {
     /// The node, or `.checkout` for the checkout.
     pub(super) node: String,
-    /// The lines, oldest first. The agent masked the secrets in them.
+    /// The lines, oldest first. The runner masked the secrets in them.
     pub(super) lines: Vec<String>,
 }
 
@@ -115,7 +115,7 @@ fn title(name: &str, status: ReportedStatus, rows: &[Row<'_>]) -> String {
         ReportedStatus::Completed => format!("{name} passed: {count}"),
         ReportedStatus::Failed => format!("{name} failed: {count}"),
         ReportedStatus::Cancelled => format!("{name} was cancelled: {count}"),
-        ReportedStatus::Orphaned => format!("{name} failed: the agent was lost"),
+        ReportedStatus::Orphaned => format!("{name} failed: the runner was lost"),
         ReportedStatus::InvalidFile => "Invalid pipeline file".to_owned(),
     }
 }
@@ -129,17 +129,17 @@ fn summary(status: ReportedStatus, job: &Job, link: &str, rows: &[Row<'_>]) -> S
         ReportedStatus::AwaitingApproval => {
             summary.push_str("The run comes from a fork. It waits for an approval in Scylla.\n\n");
         }
-        ReportedStatus::Orphaned => summary.push_str("The agent of the run went away.\n\n"),
-        ReportedStatus::Pending if !job.agent_labels.is_empty() => {
+        ReportedStatus::Orphaned => summary.push_str("The runner of the run went away.\n\n"),
+        ReportedStatus::Pending if !job.runner_labels.is_empty() => {
             let labels: Vec<String> = job
-                .agent_labels
+                .runner_labels
                 .as_slice()
                 .iter()
                 .map(|label| format!("`{}`", label.as_str()))
                 .collect();
             let labels = labels.join(", ");
             summary.push_str(&format!(
-                "The run waits for an agent with the labels {labels}.\n\n"
+                "The run waits for a runner with the labels {labels}.\n\n"
             ));
         }
         _ => {}

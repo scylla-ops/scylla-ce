@@ -20,8 +20,8 @@ struct Place {
     pipeline: Option<uuid::Uuid>,
     /// The workspace.
     workspace: Option<uuid::Uuid>,
-    /// The agent.
-    agent: Option<uuid::Uuid>,
+    /// The runner.
+    runner: Option<uuid::Uuid>,
     /// `true` when the caller sees each project of the place.
     all: bool,
     /// The projects that the caller sees, when it does not see each project.
@@ -43,7 +43,7 @@ impl Place {
             },
             JobScope::Workspace(jobs) => Self {
                 workspace: Some(jobs.workspace.to_db()),
-                agent: jobs.agent.map(AppId::to_db),
+                runner: jobs.runner.map(AppId::to_db),
                 all: jobs.visible.is_none(),
                 visible: jobs.visible.iter().flatten().map(|id| id.to_db()).collect(),
                 projects: jobs
@@ -113,7 +113,7 @@ pub(crate) async fn list(
          LIMIT $5",
         place.pipeline,
         place.workspace,
-        place.agent,
+        place.runner,
         page.after.map(JobId::to_db),
         page.size.get() as i64 + 1,
         filter.branch,

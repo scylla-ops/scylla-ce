@@ -11,7 +11,7 @@ pub const QUEUE_FULL_ERROR: &str = "Dropped: the queue of the pipeline is full";
 named! {
     /// Why the server cancelled a job, as the database keeps it.
     pub enum CancelReason {
-        /// The pipeline had more jobs that wait for an agent than the limit of the instance, so
+        /// The pipeline had more jobs that wait for a runner than the limit of the instance, so
         /// the server dropped the oldest one.
         QueueFull = "queue_full",
     }
@@ -27,9 +27,9 @@ impl CancelReason {
 }
 
 impl Job {
-    /// Returns `true` for a job in the pool: it waits for an agent, and no agent took it.
+    /// Returns `true` for a job in the pool: it waits for a runner, and no runner took it.
     pub fn waits_in_pool(&self) -> bool {
-        self.status == JobStatus::Pending && self.agent_id.is_none()
+        self.status == JobStatus::Pending && self.runner_id.is_none()
     }
 
     /// Drops a job of the pool because the queue of its pipeline is full: it is cancelled with

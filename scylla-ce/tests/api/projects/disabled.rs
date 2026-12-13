@@ -1,5 +1,5 @@
-//! The tests of the jobs of a disabled agent: its running job ends as orphaned, and its job that
-//! did not start goes back to the pool for another agent.
+//! The tests of the jobs of a disabled runner: its running job ends as orphaned, and its job that
+//! did not start goes back to the pool for another runner.
 
 use std::time::Duration;
 
@@ -8,17 +8,17 @@ use scylla_proto::pipelines::v1::JobStatus;
 use scylla_testkit::{exec_node, text};
 use sqlx::PgPool;
 
-use super::runs::{agent, pipeline};
+use super::runs::{pipeline, runner};
 use crate::app;
 
-/// A disable ends the running job of the agent as orphaned, and gives its other job to another
-/// agent.
+/// A disable ends the running job of the runner as orphaned, and gives its other job to another
+/// runner.
 #[sqlx::test(migrations = false)]
-async fn disable_app_releases_the_jobs_of_its_agent(pool: PgPool) {
+async fn disable_app_releases_the_jobs_of_its_runner(pool: PgPool) {
     // given
     let app = app(pool).await;
     let (owner, workspace, _, pipeline) = pipeline(&app, vec![exec_node("build", &[])]).await;
-    let mut disabled = agent(&app, owner, workspace, true, 2, "").await;
+    let mut disabled = runner(&app, owner, workspace, true, 2, "").await;
     let first = text(&app.run_pipeline(owner, &pipeline).await.unwrap().id).to_owned();
     let second = text(&app.run_pipeline(owner, &pipeline).await.unwrap().id).to_owned();
     let started = disabled.dispatch().await;
@@ -38,7 +38,7 @@ async fn disable_app_releases_the_jobs_of_its_agent(pool: PgPool) {
 
     // when
     app.disable_app(owner, &disabled.key.app).await.unwrap();
-    let mut other = agent(&app, owner, workspace, true, 2, "").await;
+    let mut other = runner(&app, owner, workspace, true, 2, "").await;
     let given = other.dispatch().await;
 
     // then

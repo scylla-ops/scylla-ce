@@ -1,5 +1,5 @@
 //! The logic of the jobs that people call: one transaction for each call, with the hooks. A
-//! change of a job that an agent holds also tells its stream. An editor approves or rejects a job
+//! change of a job that a runner holds also tells its stream. An editor approves or rejects a job
 //! from a fork.
 
 use scylla_domain::identity::actors::Actor;
@@ -16,12 +16,12 @@ use sqlx::PgPool;
 use super::runs::now;
 use super::store::{approvals, jobs, lists, logs};
 use super::{changed, queue};
-use crate::features::identity::agents::Registry;
+use crate::features::identity::runners::Registry;
 use crate::features::projects::pipelines::service as pipelines;
 use crate::Error;
 
-/// Creates a job with its source if each `BeforeCreate` hook accepts it, then wakes the agents. A
-/// new job that waits for an agent drops the oldest jobs of its pipeline past the limit.
+/// Creates a job with its source if each `BeforeCreate` hook accepts it, then wakes the runners. A
+/// new job that waits for a runner drops the oldest jobs of its pipeline past the limit.
 pub(crate) async fn create(
     pool: &PgPool,
     hooks: &Hooks,
@@ -73,7 +73,7 @@ pub(crate) async fn list(pool: &PgPool, query: ListJobs) -> Result<JobPage, Erro
     Ok(Page::from_overfetch(items, query.page.size, |job| job.id))
 }
 
-/// Cancels a job that did not end, and tells its agent. A job that ended does not change.
+/// Cancels a job that did not end, and tells its runner. A job that ended does not change.
 pub(crate) async fn cancel(pool: &PgPool, registry: &Registry, id: JobId) -> Result<Job, Error> {
     // End the job in one transaction, with the row locked.
     let mut tx = pool.begin().await?;
@@ -87,9 +87,9 @@ pub(crate) async fn cancel(pool: &PgPool, registry: &Registry, id: JobId) -> Res
     }
     tx.commit().await?;
 
-    // Tell the agent, after the commit.
-    if let (true, Some(agent)) = (changed, job.agent_id) {
-        registry.cancel(agent, id);
+    // Tell the runner, after the commit.
+    if let (true, Some(runner)) = (changed, job.runner_id) {
+        registry.cancel(runner, id);
         registry.wake_all();
     }
     if changed {
@@ -98,7 +98,7 @@ pub(crate) async fn cancel(pool: &PgPool, registry: &Registry, id: JobId) -> Res
     Ok(job)
 }
 
-/// Approves a job from a fork that waits, then wakes the agents. It runs with no secret value.
+/// Approves a job from a fork that waits, then wakes the runners. It runs with no secret value.
 /// A job in another state gives `JOB_NOT_AWAITING_APPROVAL`.
 pub(crate) async fn approve(
     pool: &PgPool,
@@ -116,7 +116,7 @@ pub(crate) async fn approve(
     changed::job_changed(&mut tx, &job).await?;
     tx.commit().await?;
 
-    // Wake the agents, after the commit.
+    // Wake the runners, after the commit.
     registry.wake_all();
     tracing::info!(event = "job.approved", job = %id, pipeline = %job.pipeline_id);
     Ok(job)
@@ -149,7 +149,7 @@ fn not_awaiting() -> Error {
     Error::Rejected(Rejection::new("JOB_NOT_AWAITING_APPROVAL", message))
 }
 
-/// Deletes a job with its logs, runs the `AfterDelete` hooks, then tells its agent.
+/// Deletes a job with its logs, runs the `AfterDelete` hooks, then tells its runner.
 pub(crate) async fn delete(
     pool: &PgPool,
     hooks: &Hooks,
@@ -158,15 +158,15 @@ pub(crate) async fn delete(
     id: JobId,
 ) -> Result<(), Error> {
     let mut tx = pool.begin().await?;
-    let (workspace, agent, status) = jobs::delete(&mut tx, id)
+    let (workspace, runner, status) = jobs::delete(&mut tx, id)
         .await?
         .ok_or(Error::NotFound("job"))?;
     hooks
         .after_delete(&mut tx, &DeleteContext::new(KIND, actor, workspace))
         .await?;
     tx.commit().await?;
-    if let (false, Some(agent)) = (status.is_final(), agent) {
-        registry.cancel(agent, id);
+    if let (false, Some(runner)) = (status.is_final(), runner) {
+        registry.cancel(runner, id);
         registry.wake_all();
     }
     tracing::info!(event = "job.deleted", job = %id);

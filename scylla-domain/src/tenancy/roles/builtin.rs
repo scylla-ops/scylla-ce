@@ -96,7 +96,7 @@ pub const BUILTIN_ROLES: [BuiltinRole; 11] = [
     BuiltinRole {
         key: "app-creator",
         name: "App creator",
-        description: "Creates apps and agents. Give it with another role.",
+        description: "Creates apps and runners. Give it with another role.",
         level: Level::Workspace,
         holder: Holder::People,
         source: BuiltinSource::Relation(Workspace::NAME, AppHolder::APP_CREATOR.name()),
@@ -127,7 +127,7 @@ pub const BUILTIN_ROLES: [BuiltinRole; 11] = [
     },
     BuiltinRole {
         key: "agent",
-        name: "Agent",
+        name: "Runner",
         description: "Takes the jobs of every project of the workspace.",
         level: Level::Workspace,
         holder: Holder::Apps,
@@ -135,7 +135,7 @@ pub const BUILTIN_ROLES: [BuiltinRole; 11] = [
     },
     BuiltinRole {
         key: "project-agent",
-        name: "Project agent",
+        name: "Project runner",
         description: "Takes the jobs of one project.",
         level: Level::Project,
         holder: Holder::Apps,

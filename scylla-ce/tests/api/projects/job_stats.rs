@@ -122,7 +122,7 @@ pub(super) fn created(figures: &Option<JobFigures>) -> u32 {
 }
 
 /// The totals count each job created in the period, the ends of the jobs that ended, the run
-/// times of the jobs that started and ended, and the waits for an agent from the creation, or
+/// times of the jobs that started and ended, and the waits for a runner from the creation, or
 /// from the approval of a job from a fork. A job created before the period is in no count.
 #[sqlx::test(migrations = false)]
 async fn get_job_stats_counts_the_jobs_of_the_period(pool: PgPool) {

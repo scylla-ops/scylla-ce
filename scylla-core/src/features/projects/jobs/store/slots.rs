@@ -1,19 +1,19 @@
-//! The SQL of the busy slots of the agents: each job that started holds one slot from its start to
+//! The SQL of the busy slots of the runners: each job that started holds one slot from its start to
 //! its end. The parts come as times: the SQL knows no time zone.
 
-use scylla_domain::identity::agents::Busy;
 use scylla_domain::identity::apps::AppId;
+use scylla_domain::identity::runners::Busy;
 use scylla_domain::tenancy::workspaces::WorkspaceId;
 use scylla_extension::Tx;
 use time::{Duration, OffsetDateTime};
 
-/// Returns the busy time of the jobs of a workspace, or of one agent, in each part of `bounds`
+/// Returns the busy time of the jobs of a workspace, or of one runner, in each part of `bounds`
 /// with a job, with its number: number 1 is the part from the first bound to the second, and the
 /// last part ends at `end`. A job that runs holds its slot up to `end`.
 pub(crate) async fn busy(
     tx: &mut Tx<'_>,
     workspace: WorkspaceId,
-    agent: Option<AppId>,
+    runner: Option<AppId>,
     bounds: &[OffsetDateTime],
     end: OffsetDateTime,
 ) -> Result<Vec<(usize, Busy)>, sqlx::Error> {
@@ -46,7 +46,7 @@ pub(crate) async fn busy(
            WHERE at < $3
            GROUP BY 1"#,
         workspace.to_db(),
-        agent.map(AppId::to_db),
+        runner.map(AppId::to_db),
         end,
         bounds,
     )

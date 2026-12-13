@@ -10,7 +10,7 @@ use serde::de::{self, MapAccess, Visitor};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::{AgentSettings, CheckoutSettings};
+use super::{CheckoutSettings, RunnerSettings};
 use crate::projects::git_rules::GitRules;
 
 /// A Scylla pipeline file, version 1.
@@ -26,12 +26,12 @@ pub struct PipelineFile {
     /// The Git events that start a run. With no rule, only a manual run starts the pipeline.
     #[serde(default, rename = "on", skip_serializing_if = "GitRules::is_empty")]
     pub on: GitRules,
-    /// How the agent fetches the commit before the first node.
+    /// How the runner fetches the commit before the first node.
     #[serde(default, skip_serializing_if = "CheckoutSettings::is_default")]
     pub checkout: CheckoutSettings,
-    /// What the agent of a job must have. Default: any agent of the project.
-    #[serde(default, skip_serializing_if = "AgentSettings::is_default")]
-    pub agent: AgentSettings,
+    /// What the runner of a job must have. Default: any runner of the project.
+    #[serde(default, skip_serializing_if = "RunnerSettings::is_default")]
+    pub agent: RunnerSettings,
     /// The nodes: 1 to 256, with unique ids.
     pub nodes: Vec<NodeFile>,
 }

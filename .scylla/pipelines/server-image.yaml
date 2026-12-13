@@ -1,8 +1,8 @@
 # Builds the image of the server, ghcr.io/scylla-ops/scylla-ce, at each new tag v*, and pushes it
 # for linux/amd64 and linux/arm64. scripts/server-image.sh has the steps and the rules of the tags.
 #
-# The project "ce" of the workspace Scylla Ops on app.scylla-ops.com runs this file on the agent
-# with the label image-build: the CI agent of the PC of the user, in Docker Desktop, which builds
+# The project "ce" of the workspace Scylla Ops on app.scylla-ops.com runs this file on the runner
+# with the label image-build: the CI runner of the PC of the user, in Docker Desktop, which builds
 # linux/arm64 with QEMU. The secrets GHCR_USER and GHCR_TOKEN of the project are a GitHub account
 # and its token with the scope write:packages. A job of a fork gets no secret value.
 #

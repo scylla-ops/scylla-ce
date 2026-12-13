@@ -25,7 +25,7 @@ enum Place {
     Viewer,
 }
 
-/// Returns the place of a grant of a user on an organization, or `None` for an App or an agent
+/// Returns the place of a grant of a user on an organization, or `None` for an App or a runner
 /// role.
 fn place(grant: &OldGrant) -> Option<Place> {
     if grant.principal_kind != "user" {

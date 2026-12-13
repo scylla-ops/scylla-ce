@@ -1,7 +1,9 @@
-//! Compiles the public protos and gives their folder to dependents as `DEP_SCYLLA_PROTO_INCLUDE`.
+//! Compiles the public protos, or copies the bundle of the package, and gives the folder of the
+//! protos to dependents as `DEP_SCYLLA_PROTO_INCLUDE`.
 
 use std::env;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 /// The proto files, relative to the `proto` folder.
 const PROTOS: &[&str] = &[
@@ -66,18 +68,47 @@ const PROTOS: &[&str] = &[
     "scylla/workspaces/v1/workspace_service.proto",
 ];
 
-/// Compiles the protos, then prints the include folder for the dependent build scripts. Runs again
-/// when a file of the `proto` folder changes: the folder is outside the package.
+/// Compiles the protos of the `proto` folder in the workspace. Out of the workspace, copies the
+/// code, the descriptors and the protos of the bundle that `scripts/publish-crates.sh` makes. Then
+/// prints the include folder for the dependent build scripts.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?)
-        .join("..")
-        .join("proto");
+    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?);
+    let out = PathBuf::from(env::var("OUT_DIR")?);
+    let root = manifest.join("..").join("proto");
+    let include = if root.join("scylla").is_dir() {
+        compile(&root, &out)?;
+        root
+    } else {
+        copy_bundle(&manifest.join("bundle"), &out)?
+    };
+    println!("cargo::metadata=include={}", include.display());
+    Ok(())
+}
+
+/// Compiles the protos of `root` into `out`. Runs again when a file of `root` changes: the folder
+/// is outside the package.
+fn compile(root: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo::rerun-if-changed={}", root.display());
     let files: Vec<PathBuf> = PROTOS.iter().map(|file| root.join(file)).collect();
-    let descriptors = PathBuf::from(env::var("OUT_DIR")?).join("scylla_descriptors.bin");
     tonic_prost_build::configure()
-        .file_descriptor_set_path(descriptors)
-        .compile_protos(&files, std::slice::from_ref(&root))?;
-    println!("cargo::metadata=include={}", root.display());
+        .file_descriptor_set_path(out.join("scylla_descriptors.bin"))
+        .compile_protos(&files, &[root.to_path_buf()])?;
     Ok(())
+}
+
+/// Copies each file of `bundle/out` into `out`, and returns the folder of the protos of the bundle.
+fn copy_bundle(bundle: &Path, out: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    println!("cargo::rerun-if-changed={}", bundle.display());
+    let files = bundle.join("out");
+    let entries = fs::read_dir(&files).map_err(|error| {
+        format!(
+            "{}: {error}: the folder ../proto and the bundle are missing (package with scripts/publish-crates.sh)",
+            files.display()
+        )
+    })?;
+    for entry in entries {
+        let entry = entry?;
+        fs::copy(entry.path(), out.join(entry.file_name()))?;
+    }
+    Ok(bundle.join("proto"))
 }

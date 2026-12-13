@@ -1,4 +1,4 @@
-//! The mount of the checkout of a job on an agent: the task that deletes the GitLab deploy tokens
+//! The mount of the checkout of a job on a runner: the task that deletes the GitLab deploy tokens
 //! that no job needs.
 
 use tonic::service::RoutesBuilder;

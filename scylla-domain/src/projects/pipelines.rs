@@ -1,4 +1,4 @@
-//! The pipelines of a project: a graph of nodes that a job runs on an agent.
+//! The pipelines of a project: a graph of nodes that a job runs on a runner.
 
 mod graph;
 mod layout;
@@ -25,7 +25,7 @@ pub use switch::{Case, Combinator, Operand, Rule, Switch, Test};
 use time::OffsetDateTime;
 
 use crate::identity::actors::{Actor, ActorId};
-use crate::identity::agents::AgentLabels;
+use crate::identity::runners::RunnerLabels;
 use crate::integrations::links::PipelineSource;
 use crate::projects::pipeline_files::CheckoutSettings;
 use crate::projects::{Project, ProjectId};
@@ -56,10 +56,10 @@ pub struct Pipeline {
     pub name: String,
     /// The nodes.
     pub nodes: Vec<Node>,
-    /// How the agent gets the code of a job with a source, before the first node.
+    /// How the runner gets the code of a job with a source, before the first node.
     pub checkout: CheckoutSettings,
-    /// The labels that the agent of a job must have.
-    pub agent_labels: AgentLabels,
+    /// The labels that the runner of a job must have.
+    pub runner_labels: RunnerLabels,
     /// The version: 1 at the creation, and one more at each change.
     pub version: i64,
     /// The creation time.
@@ -108,10 +108,10 @@ pub struct NewPipeline {
     pub nodes: Nodes,
     /// The places of the new nodes.
     pub layout: PipelineLayout,
-    /// How the agent gets the code of a job with a source, before the first node.
+    /// How the runner gets the code of a job with a source, before the first node.
     pub checkout: CheckoutSettings,
-    /// The labels that the agent of a job must have.
-    pub agent_labels: AgentLabels,
+    /// The labels that the runner of a job must have.
+    pub runner_labels: RunnerLabels,
     /// The blocks that link a version of a fragment, checked against the nodes.
     pub fragment_links: Vec<FragmentLink>,
 }
@@ -130,8 +130,8 @@ pub struct PipelineChange {
     pub layout: PipelineLayout,
     /// The new checkout settings.
     pub checkout: Option<CheckoutSettings>,
-    /// The new labels that the agent of a job must have: they replace all the labels.
-    pub agent_labels: Option<AgentLabels>,
+    /// The new labels that the runner of a job must have: they replace all the labels.
+    pub runner_labels: Option<RunnerLabels>,
     /// The new fragment links: they replace all the links.
     pub fragment_links: Option<Vec<FragmentLink>>,
 }
@@ -158,12 +158,12 @@ pub struct ListPipelines {
 pub type PipelinePage = Page<Pipeline, PipelineId>;
 
 crate::authz! {
-    /// The routes of the pipelines and of their jobs on a project, and the role of the agents of
+    /// The routes of the pipelines and of their jobs on a project, and the role of the runners of
     /// this project only.
     extend Project as PipelineAccess {
-        /// An agent that runs the jobs of this project only.
+        /// A runner that runs the jobs of this project only.
         relation runner: Actor;
-        /// The agents get the jobs of this project. It is not a route.
+        /// The runners get the jobs of this project. It is not a route.
         permission run_jobs = runner;
         /// The route `CreatePipeline`, in this project.
         permission create_pipeline = edit;
@@ -219,11 +219,11 @@ crate::authz! {
         permission set_pipeline_git_events = nil;
     }
 
-    /// The routes of the pipelines and of their jobs on a workspace, and the role of the agents.
+    /// The routes of the pipelines and of their jobs on a workspace, and the role of the runners.
     extend Workspace as PipelineHolder {
-        /// An agent that runs the jobs of this workspace.
+        /// A runner that runs the jobs of this workspace.
         relation runner: Actor;
-        /// The agents get the jobs of this workspace. It is not a route.
+        /// The runners get the jobs of this workspace. It is not a route.
         permission run_jobs = runner;
         /// The route `CreatePipeline`, in each project of this workspace.
         permission create_pipeline = work;

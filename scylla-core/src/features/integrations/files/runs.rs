@@ -2,7 +2,7 @@
 //! of the job, with the nodes and the checkout of the file, or it fails at once with the errors of
 //! the file. A Git event starts each key whose `on` table matches it.
 
-use scylla_domain::identity::agents::AgentLabels;
+use scylla_domain::identity::runners::RunnerLabels;
 use scylla_domain::integrations::sources::{GitRef, JobSource, SourceEvent};
 use scylla_domain::projects::git_rules::TriggerEvent;
 use scylla_domain::projects::jobs::{JobOrigin, PipelineFileRef, StartJob};
@@ -204,11 +204,11 @@ fn file_of(linked: &Linked, snapshot: &Snapshot, key: &str) -> Option<KeyFile> {
 /// checkout and the labels of its file, or the errors of the file with no node, no checkout and
 /// no label.
 fn start(pipeline: Pipeline, file: KeyFile, source: JobSource, origin: JobOrigin) -> StartJob {
-    let (nodes, checkout, agent_labels, file_errors) = match file.pipeline {
+    let (nodes, checkout, runner_labels, file_errors) = match file.pipeline {
         Ok(found) => (
             found.nodes.into_vec(),
             found.checkout,
-            found.agent_labels,
+            found.runner_labels,
             Vec::new(),
         ),
         Err(errors) => {
@@ -216,13 +216,13 @@ fn start(pipeline: Pipeline, file: KeyFile, source: JobSource, origin: JobOrigin
                 enabled: false,
                 ..CheckoutSettings::default()
             };
-            (Vec::new(), off, AgentLabels::default(), errors)
+            (Vec::new(), off, RunnerLabels::default(), errors)
         }
     };
     StartJob {
         nodes,
         checkout,
-        agent_labels,
+        runner_labels,
         source: Some(source),
         pipeline_file: Some(file.file),
         file_errors,

@@ -110,7 +110,7 @@ pub enum DomainError {
     /// The text is not the key of a pipeline file.
     #[error("must be 1 to 64 lower case letters, digits, dashes or underscores")]
     NotAFileKey,
-    /// The text is not the label of an agent.
+    /// The text is not the label of a runner.
     #[error(
         "must be 1 to 32 lower case letters, digits, dots, dashes or underscores, and start with \
          a letter or a digit"
@@ -233,4 +233,7 @@ pub enum DomainError {
     /// A block of a pipeline names a node that is not in the pipeline, or in another block.
     #[error("must name a node of the pipeline that no other block holds")]
     NotAFreeNode,
+    /// The image of a container starts with a dash: the container runtime reads it as an option.
+    #[error("must be an image name that does not start with a dash, for example rust:1.97")]
+    NotAnImageName,
 }

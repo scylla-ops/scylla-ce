@@ -26,12 +26,12 @@ checks() {
     | report "a file has more than 300 lines"
 
   for file in $(rust_files); do
-    head -n 1 "$file" | grep -q '^//!' || echo "$file"
+    head -n 1 "$file" | grep -qE '^(//!|#!\[doc = )' || echo "$file"
   done | report "a Rust file does not start with a //! comment"
 
   # A proc macro must be in the lib.rs of its crate, so scylla-macros/src/lib.rs has its function.
   for file in $(find scylla-* \( -name mod.rs -o -name lib.rs \) -not -path '*/target/*' -not -path 'scylla-proto/*' -not -path 'scylla-macros/src/lib.rs'); do
-    grep -vE '^[[:space:]]*(//|#\[)' "$file" | tr '\n' ' ' | tr ';' '\n' \
+    grep -vE '^[[:space:]]*(//|#!?\[)' "$file" | tr '\n' ' ' | tr ';' '\n' \
       | grep -vE '^[[:space:]]*$' \
       | grep -vE '^[[:space:]]*(pub(\(crate\))? )?(mod|use|extern crate) ' \
       | sed "s|^|$file: |"

@@ -3,8 +3,8 @@
 use crate::activity::ActivityCaller;
 use crate::authz::{Model, Schema, SchemaError};
 use crate::identity::actors::{Actor, ActorId};
-use crate::identity::agents::{AgentAccess, AgentCaller, AgentHolder};
 use crate::identity::apps::{App, AppHolder};
+use crate::identity::runners::{RunnerAccess, RunnerCaller, RunnerHolder};
 use crate::identity::user_state::UserStateCaller;
 use crate::integrations::connections::VcsConnectionHolder;
 use crate::integrations::links::{RepositoryAccess, RepositoryCaller, RepositoryHolder};
@@ -40,9 +40,9 @@ fn core() -> Schema {
         WorkspaceCaller::part(),
         App::part(),
         AppHolder::part(),
-        AgentCaller::part(),
-        AgentHolder::part(),
-        AgentAccess::part(),
+        RunnerCaller::part(),
+        RunnerHolder::part(),
+        RunnerAccess::part(),
         Project::part(),
         ProjectHolder::part(),
         ProjectCaller::part(),

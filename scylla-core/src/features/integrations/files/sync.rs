@@ -110,10 +110,10 @@ pub(super) fn row_of(read: &ReadFile) -> Result<FileRow<'_>, Error> {
         ),
         Err(errors) => (key, json::nodes(&[]), None, None, Some(to_json(errors)?)),
     };
-    let agent_labels = read
+    let runner_labels = read
         .pipeline
         .as_ref()
-        .map(|pipeline| pipeline.agent_labels.texts())
+        .map(|pipeline| pipeline.runner_labels.texts())
         .unwrap_or_default();
     Ok(FileRow {
         key,
@@ -123,7 +123,7 @@ pub(super) fn row_of(read: &ReadFile) -> Result<FileRow<'_>, Error> {
         nodes,
         rules,
         checkout,
-        agent_labels,
+        runner_labels,
         errors,
     })
 }
@@ -141,7 +141,7 @@ pub(super) fn refused_row<'a>(
         nodes: json::nodes(&[]),
         rules: None,
         checkout: None,
-        agent_labels: Vec::new(),
+        runner_labels: Vec::new(),
         errors: Some(to_json(&[&rejected.error])?),
     })
 }

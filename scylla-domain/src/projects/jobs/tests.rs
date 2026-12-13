@@ -44,7 +44,7 @@ fn job() -> Job {
         status: JobStatus::Pending,
         runs: nodes.iter().map(NodeRun::pending).collect(),
         nodes,
-        agent_id: None,
+        runner_id: None,
         error: None,
         version: 1,
         created_at: OffsetDateTime::now_utc(),
@@ -55,7 +55,7 @@ fn job() -> Job {
         pipeline_file: None,
         file_errors: Vec::new(),
         checkout: None,
-        agent_labels: crate::identity::agents::AgentLabels::default(),
+        runner_labels: crate::identity::runners::RunnerLabels::default(),
         cancel_reason: None,
     }
 }

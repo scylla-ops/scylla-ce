@@ -84,7 +84,7 @@ pub(super) async fn insert(tx: &mut Tx<'_>, token: &CheckoutToken) -> Result<(),
 }
 
 /// Returns at most `limit` deploy tokens that no job needs, the oldest expiry first: the token of
-/// a job that ended, that no agent holds or that was deleted, and a token that expired.
+/// a job that ended, that no runner holds or that was deleted, and a token that expired.
 pub(super) async fn unused(tx: &mut Tx<'_>, limit: i64) -> Result<Vec<CheckoutToken>, Error> {
     let rows = sqlx::query!(
         "SELECT t.id, t.job_id, t.connection_id, t.project_external_id, t.token_external_id,

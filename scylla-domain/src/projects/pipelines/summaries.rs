@@ -106,7 +106,7 @@ pub struct RecentJob {
     pub branch: Option<String>,
     /// The creation time.
     pub created_at: OffsetDateTime,
-    /// The start on the agent.
+    /// The start on the runner.
     pub started_at: Option<OffsetDateTime>,
     /// The end.
     pub finished_at: Option<OffsetDateTime>,
@@ -148,7 +148,7 @@ pub struct PipelineSummary {
     /// linked repository.
     pub last_ended: Option<JobStatus>,
     /// The state of the live jobs: `Running` when a job runs, else `Pending` when a job waits for
-    /// an agent, else `AwaitingApproval`. `None` when no job runs or waits.
+    /// a runner, else `AwaitingApproval`. `None` when no job runs or waits.
     pub live: Option<JobStatus>,
     /// The kinds of the triggers that can start a job, in the order of their kinds.
     pub trigger_kinds: Vec<TriggerType>,

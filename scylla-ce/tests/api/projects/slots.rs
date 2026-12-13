@@ -1,5 +1,5 @@
 //! The tests of `GetSlotUsage`: the busy slots of the jobs in a period and in its buckets, the
-//! slots of the connected agents, one agent, who can read them, and the bad requests.
+//! slots of the connected runners, one runner, who can read them, and the bad requests.
 
 use prost_types::Timestamp;
 use scylla_domain::identity::apps::AppId;
@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use tonic::Code;
 
 use super::job_stats::{job, place, DAY, HOUR, NOV_2};
-use super::runs::agent;
+use super::runs::runner;
 use crate::{app, assert_code, assert_invalid_field, UNKNOWN_ID};
 
 /// Returns the request of the busy slots of a workspace from `from` to `to`, in seconds since
@@ -27,12 +27,12 @@ fn request(workspace: &str, from: i64, to: i64) -> GetSlotUsageRequest {
     }
 }
 
-/// Gives a job to an agent.
-async fn give(app: &TestApp, job: &str, agent: &str) {
+/// Gives a job to a runner.
+async fn give(app: &TestApp, job: &str, runner: &str) {
     sqlx::query!(
         "UPDATE jobs SET agent_id = $2 WHERE id = $1",
         JobId::parse(job).unwrap().to_db(),
-        AppId::parse(agent).unwrap().to_db(),
+        AppId::parse(runner).unwrap().to_db(),
     )
     .execute(&app.pool)
     .await
@@ -94,16 +94,16 @@ async fn get_slot_usage_adds_the_busy_time_of_each_hour(pool: PgPool) {
     assert_eq!((usage.capacity, usage.time_zone.as_str()), (0, "UTC"));
 }
 
-/// The capacity is the sum of the slots of the connected agents. With an agent, the busy slots
-/// and the capacity are the ones of this agent.
+/// The capacity is the sum of the slots of the connected runners. With a runner, the busy slots
+/// and the capacity are the ones of this runner.
 #[sqlx::test(migrations = false)]
-async fn get_slot_usage_gives_the_slots_of_the_connected_agents(pool: PgPool) {
+async fn get_slot_usage_gives_the_slots_of_the_connected_runners(pool: PgPool) {
     // given
     let app = app(pool).await;
     let place = place(&app).await;
     let (owner, workspace) = (place.owner, place.workspace);
-    let first = agent(&app, owner, workspace, false, 4, "").await;
-    let second = agent(&app, owner, workspace, false, 2, "").await;
+    let first = runner(&app, owner, workspace, false, 4, "").await;
+    let second = runner(&app, owner, workspace, false, 2, "").await;
     let long = job(&app, &place, 0, "completed", NOV_2, (Some(0), Some(HOUR))).await;
     let short = job(
         &app,

@@ -8,7 +8,7 @@ use std::time::Duration;
 use clap::Args;
 
 use crate::cli::values::{days, millis, seconds};
-use crate::features::identity::agents::{AGENT_DOWNLOADS, AGENT_IMAGE};
+use crate::features::identity::runners::{RUNNER_DOWNLOADS, RUNNER_IMAGE};
 use crate::features::platform::retention::RetentionSettings;
 use crate::infra::logs::{LogClientIp, LogFormat};
 use crate::infra::vcs::VcsSettings;
@@ -70,7 +70,7 @@ pub struct Config {
     pub spicedb_key: Option<String>,
 
     /// The public URL of this server, for the redirect URIs of the identity providers, and the
-    /// default address in the install scripts of the agent. A command from the web app gives the
+    /// default address in the install scripts of the runner. A command from the web app gives the
     /// address of the browser, and this replaces the default.
     #[arg(long, env = "SCYLLA_API_URL", default_value = "http://127.0.0.1:3000")]
     pub api_url: String,
@@ -151,16 +151,26 @@ pub struct Config {
     #[arg(long, env = "SCYLLA_LOG_CLIENT_IP", value_enum, default_value_t = LogClientIp::Truncated)]
     pub log_client_ip: LogClientIp,
 
-    /// The folder of the downloads of the agent for the install scripts, with
-    /// `scylla-agent-<target>.tar.gz` or `.zip` and `SHA256SUMS`. The default is the release of
+    /// The folder of the downloads of the runner for the install scripts, with
+    /// `scylla-runner-<target>.tar.gz` or `.zip` and `SHA256SUMS`. The default is the release of
     /// this version.
-    #[arg(long, env = "SCYLLA_AGENT_DOWNLOADS_URL", default_value = AGENT_DOWNLOADS)]
-    pub agent_downloads_url: String,
+    #[arg(
+        long,
+        alias = "agent-downloads-url",
+        env = "SCYLLA_RUNNER_DOWNLOADS_URL",
+        default_value_t = old_or("SCYLLA_AGENT_DOWNLOADS_URL", RUNNER_DOWNLOADS)
+    )]
+    pub runner_downloads_url: String,
 
-    /// The image of the agent, with its tag, for the commands of the web app. The default is the
+    /// The image of the runner, with its tag, for the commands of the web app. The default is the
     /// image of this version.
-    #[arg(long, env = "SCYLLA_AGENT_IMAGE", default_value = AGENT_IMAGE)]
-    pub agent_image: String,
+    #[arg(
+        long,
+        alias = "agent-image",
+        env = "SCYLLA_RUNNER_IMAGE",
+        default_value_t = old_or("SCYLLA_AGENT_IMAGE", RUNNER_IMAGE)
+    )]
+    pub runner_image: String,
 
     /// The settings of the Git providers: their URLs and the GitHub App of the server.
     #[command(flatten)]
@@ -208,8 +218,8 @@ impl fmt::Debug for Config {
             .field("tls_key", &self.tls_key)
             .field("log_format", &self.log_format)
             .field("log_client_ip", &self.log_client_ip)
-            .field("agent_downloads_url", &self.agent_downloads_url)
-            .field("agent_image", &self.agent_image)
+            .field("runner_downloads_url", &self.runner_downloads_url)
+            .field("runner_image", &self.runner_image)
             .field("vcs", &self.vcs)
             .finish()
     }
@@ -251,6 +261,11 @@ impl SignUpMode {
     }
 }
 
+/// Reads the old variable `old`, or returns `default` when it is not set.
+fn old_or(old: &str, default: &str) -> String {
+    std::env::var(old).unwrap_or_else(|_| default.to_owned())
+}
+
 /// Hides the password of a URL, for the logs.
 fn redact(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
@@ -266,34 +281,4 @@ fn redact(url: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    //! Unit tests of the config helpers.
-
-    use super::redact;
-
-    /// The log never shows the password of the database URL.
-    #[test]
-    fn redact_hides_the_password() {
-        // given
-        let url = "postgres://scylla:secret@localhost:55432/scylla";
-
-        // when
-        let shown = redact(url);
-
-        // then
-        assert_eq!(shown, "postgres://scylla:***@localhost:55432/scylla");
-    }
-
-    /// A URL with no password stays the same.
-    #[test]
-    fn redact_keeps_a_url_without_password() {
-        // given
-        let url = "postgres://localhost/scylla";
-
-        // when
-        let shown = redact(url);
-
-        // then
-        assert_eq!(shown, url);
-    }
-}
+mod tests;

@@ -62,7 +62,7 @@ fn a_description_tells_the_state_of_the_run() {
     assert_eq!(text(ReportedStatus::Pending), "Queued");
     assert_eq!(text(ReportedStatus::Completed), "Passed in 2m 14s");
     assert_eq!(text(ReportedStatus::Failed), "Failed: node test");
-    assert_eq!(text(ReportedStatus::Orphaned), "Agent lost");
+    assert_eq!(text(ReportedStatus::Orphaned), "Runner lost");
     assert_eq!(
         text(ReportedStatus::InvalidFile),
         "Invalid .scylla/pipelines/build.toml: line 12"

@@ -1,5 +1,5 @@
 //! The activity feed of a workspace: one row for each change of its jobs, triggers, secrets,
-//! members, Git connections and agents. A row shows only to the readers of its area.
+//! members, Git connections and runners. A row shows only to the readers of its area.
 
 use std::collections::BTreeMap;
 
@@ -45,8 +45,8 @@ named! {
         Members = "members",
         /// The Git connections of the workspace.
         Integrations = "integrations",
-        /// The agents of the workspace.
-        Agents = "agents",
+        /// The runners of the workspace.
+        Runners = "agents",
     }
 }
 
@@ -60,7 +60,7 @@ impl Area {
             Self::Secrets => ProjectHolder::LIST_SECRETS,
             Self::Members => WorkspaceMembers::LIST_MEMBERS,
             Self::Integrations => VcsConnectionHolder::LIST_VCS_CONNECTIONS,
-            Self::Agents => AppHolder::LIST_AGENT_STATS,
+            Self::Runners => AppHolder::LIST_AGENT_STATS,
         }
     }
 
@@ -71,7 +71,7 @@ impl Area {
             Self::Jobs => Some(PipelineAccess::LIST_WORKSPACE_JOBS),
             Self::Triggers => Some(TriggerAccess::LIST_PIPELINE_TRIGGERS),
             Self::Secrets => Some(Project::LIST_SECRETS),
-            Self::Members | Self::Integrations | Self::Agents => None,
+            Self::Members | Self::Integrations | Self::Runners => None,
         }
     }
 }
@@ -81,7 +81,7 @@ named! {
     pub enum Kind {
         /// A job ended.
         JobEnded = "job.ended",
-        /// The server dropped the oldest jobs of a pipeline that waited for an agent.
+        /// The server dropped the oldest jobs of a pipeline that waited for a runner.
         PipelineQueueFull = "pipeline.queue_full",
         /// A person made a trigger.
         TriggerCreated = "trigger.created",
@@ -117,10 +117,10 @@ named! {
         ConnectionBroken = "connection.broken",
         /// The repositories that a Git connection sees changed.
         ConnectionRepositoriesChanged = "connection.repositories_changed",
-        /// An agent opened its stream.
-        AgentConnected = "agent.connected",
-        /// The stream of an agent ended.
-        AgentDisconnected = "agent.disconnected",
+        /// A runner opened its stream.
+        RunnerConnected = "agent.connected",
+        /// The stream of a runner ended.
+        RunnerDisconnected = "agent.disconnected",
     }
 }
 
@@ -142,7 +142,7 @@ impl Kind {
             | Self::ConnectionDisconnected
             | Self::ConnectionBroken
             | Self::ConnectionRepositoriesChanged => Area::Integrations,
-            Self::AgentConnected | Self::AgentDisconnected => Area::Agents,
+            Self::RunnerConnected | Self::RunnerDisconnected => Area::Runners,
         }
     }
 }

@@ -1,5 +1,5 @@
-//! The tests of the job stats of the agents: the ends of the jobs on each day, their durations,
-//! the agents of a workspace, and who can read them.
+//! The tests of the job stats of the runners: the ends of the jobs on each day, their durations,
+//! the runners of a workspace, and who can read them.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -14,25 +14,25 @@ use scylla_testkit::{exec_node, text, TestApp};
 use sqlx::PgPool;
 use tonic::Code;
 
-use super::runs::{agent, pipeline, Agent};
+use super::runs::{pipeline, runner, Runner};
 use crate::{app, assert_code, assert_invalid_field, UNKNOWN_ID};
 
-/// Runs a pipeline and gives its job to `agent`, which ends it with `end`. Returns the job.
+/// Runs a pipeline and gives its job to `runner`, which ends it with `end`. Returns the job.
 async fn ended_job(
     app: &TestApp,
     owner: ActorId,
     pipeline: &str,
-    agent: &mut Agent,
+    runner: &mut Runner,
     end: EventKind,
 ) -> String {
     app.run_pipeline(owner, pipeline).await.unwrap();
-    let job = text(&agent.dispatch().await.job_id).to_owned();
-    agent.event(&job, EventKind::JobStarted, "").await;
+    let job = text(&runner.dispatch().await.job_id).to_owned();
+    runner.event(&job, EventKind::JobStarted, "").await;
     if end == EventKind::JobCompleted {
-        agent.event(&job, EventKind::NodeStarted, "build").await;
-        agent.event(&job, EventKind::NodeCompleted, "build").await;
+        runner.event(&job, EventKind::NodeStarted, "build").await;
+        runner.event(&job, EventKind::NodeCompleted, "build").await;
     }
-    agent.event(&job, end, "").await;
+    runner.event(&job, end, "").await;
     for _ in 0..50 {
         let status = app.get_job(owner, &job).await.unwrap().status;
         if status != JobStatus::Pending as i32 && status != JobStatus::Running as i32 {
@@ -90,11 +90,11 @@ fn ends(completed: u32, failed: u32) -> Option<JobOutcomes> {
 /// The stats count the jobs that ended in the 30 days on the day of their creation, with the
 /// median and the 95th percentile of their run. A held job and an older job are in no count.
 #[sqlx::test(migrations = false)]
-async fn get_agent_stats_counts_the_ends_of_each_day(pool: PgPool) {
+async fn get_runner_stats_counts_the_ends_of_each_day(pool: PgPool) {
     // given
     let app = app(pool).await;
     let (owner, workspace, _, pipeline) = pipeline(&app, vec![exec_node("build", &[])]).await;
-    let mut busy = agent(&app, owner, workspace, true, 4, "").await;
+    let mut busy = runner(&app, owner, workspace, true, 4, "").await;
     let done = ended_job(&app, owner, &pipeline, &mut busy, EventKind::JobCompleted).await;
     let failed = ended_job(&app, owner, &pipeline, &mut busy, EventKind::JobFailed).await;
     let old = ended_job(&app, owner, &pipeline, &mut busy, EventKind::JobFailed).await;
@@ -129,14 +129,14 @@ async fn get_agent_stats_counts_the_ends_of_each_day(pool: PgPool) {
 }
 
 /// A period counts only its own days, with the median of their jobs. The server moves its start
-/// to the creation of the agent and its end to today, and refuses a period that ends before it
+/// to the creation of the runner and its end to today, and refuses a period that ends before it
 /// starts.
 #[sqlx::test(migrations = false)]
-async fn get_agent_stats_counts_the_jobs_of_a_period(pool: PgPool) {
+async fn get_runner_stats_counts_the_jobs_of_a_period(pool: PgPool) {
     // given
     let app = app(pool).await;
     let (owner, workspace, _, pipeline) = pipeline(&app, vec![exec_node("build", &[])]).await;
-    let mut busy = agent(&app, owner, workspace, true, 4, "").await;
+    let mut busy = runner(&app, owner, workspace, true, 4, "").await;
     let today = ended_job(&app, owner, &pipeline, &mut busy, EventKind::JobCompleted).await;
     let recent = ended_job(&app, owner, &pipeline, &mut busy, EventKind::JobFailed).await;
     let old = ended_job(&app, owner, &pipeline, &mut busy, EventKind::JobCompleted).await;
@@ -146,17 +146,17 @@ async fn get_agent_stats_counts_the_jobs_of_a_period(pool: PgPool) {
     move_job(&app, &old, 40, 5).await;
     move_job(&app, &early, 70, 5).await;
     move_app(&app, &busy.key.app, 60).await;
-    let agent = busy.key.app.as_str();
+    let runner = busy.key.app.as_str();
 
     // when
     let middle = app
-        .get_agent_stats(owner, agent, days_ago(45), days_ago(5))
+        .get_agent_stats(owner, runner, days_ago(45), days_ago(5))
         .await;
     let wide = app
-        .get_agent_stats(owner, agent, days_ago(90), days_ago(-3))
+        .get_agent_stats(owner, runner, days_ago(90), days_ago(-3))
         .await;
     let reversed = app
-        .get_agent_stats(owner, agent, days_ago(5), days_ago(45))
+        .get_agent_stats(owner, runner, days_ago(5), days_ago(45))
         .await;
 
     // then
@@ -174,18 +174,18 @@ async fn get_agent_stats_counts_the_jobs_of_a_period(pool: PgPool) {
     assert_invalid_field(&reversed.unwrap_err(), "to");
 }
 
-/// The list has each agent of the workspace with a job, and an agent with no job gets stats at
+/// The list has each runner of the workspace with a job, and a runner with no job gets stats at
 /// 0 from `GetAgentStats`.
 #[sqlx::test(migrations = false)]
-async fn list_agent_stats_gives_each_agent_with_a_job(pool: PgPool) {
+async fn list_runner_stats_gives_each_runner_with_a_job(pool: PgPool) {
     // given
     let app = app(pool).await;
     let (owner, workspace, _, ours) = pipeline(&app, vec![exec_node("build", &[])]).await;
-    let mut busy = agent(&app, owner, workspace, true, 2, "").await;
+    let mut busy = runner(&app, owner, workspace, true, 2, "").await;
     ended_job(&app, owner, &ours, &mut busy, EventKind::JobFailed).await;
-    let idle = agent(&app, owner, workspace, true, 2, "").await;
+    let idle = runner(&app, owner, workspace, true, 2, "").await;
     let (other, elsewhere, _, theirs) = pipeline(&app, vec![exec_node("build", &[])]).await;
-    let mut foreign = agent(&app, other, elsewhere, true, 2, "").await;
+    let mut foreign = runner(&app, other, elsewhere, true, 2, "").await;
     ended_job(&app, other, &theirs, &mut foreign, EventKind::JobFailed).await;
 
     // when
@@ -196,18 +196,18 @@ async fn list_agent_stats_gives_each_agent_with_a_job(pool: PgPool) {
         .unwrap();
 
     // then
-    let agents: Vec<_> = listed.iter().map(|stats| text(&stats.agent_id)).collect();
-    assert_eq!(agents, vec![busy.key.app.as_str()]);
+    let runners: Vec<_> = listed.iter().map(|stats| text(&stats.agent_id)).collect();
+    assert_eq!(runners, vec![busy.key.app.as_str()]);
     assert_eq!(listed[0].outcomes, ends(0, 1));
     assert_eq!(empty.outcomes, ends(0, 0));
     assert!(empty.median_duration.is_none() && empty.p95_duration.is_none());
     assert_eq!(empty.days.len(), 30);
 }
 
-/// The readers of the workspace read the stats. Another user and an unknown agent get a
+/// The readers of the workspace read the stats. Another user and an unknown runner get a
 /// refusal.
 #[sqlx::test(migrations = false)]
-async fn the_agent_stats_need_a_reader(pool: PgPool) {
+async fn the_runner_stats_need_a_reader(pool: PgPool) {
     // given
     let app = app(pool).await;
     let (owner, member, stranger) = (app.user().await, app.user().await, app.user().await);

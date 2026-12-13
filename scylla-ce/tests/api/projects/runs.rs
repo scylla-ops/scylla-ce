@@ -1,4 +1,4 @@
-//! The tests of the jobs on the stream of an agent: the placement with the role and the
+//! The tests of the jobs on the stream of a runner: the placement with the role and the
 //! capacity, the values of the secrets, the events, the logs, the containers and the cancel.
 
 use std::time::Duration;
@@ -21,17 +21,17 @@ use tonic::Streaming;
 
 use crate::app;
 
-/// An agent of a test, with its open stream.
-pub(super) struct Agent {
-    /// The machine of the agent.
+/// A runner of a test, with its open stream.
+pub(super) struct Runner {
+    /// The machine of the runner.
     pub(super) key: TestKey,
-    /// The sender of the messages of the agent.
+    /// The sender of the messages of the runner.
     up: Sender<OpenStreamRequest>,
     /// The messages of the server.
     down: Streaming<OpenStreamResponse>,
 }
 
-impl Agent {
+impl Runner {
     /// Reads the next message of the server, or `None` if none comes in `wait`.
     pub(super) async fn next(&mut self, wait: Duration) -> Option<Down> {
         let message = timeout(wait, self.down.message()).await.ok()?;
@@ -67,35 +67,27 @@ impl Agent {
     }
 }
 
-/// Registers an agent in a workspace, with the role `runner` if `runner`, and opens its stream
+/// Registers a runner in a workspace, with the role `runner` if `runner`, and opens its stream
 /// with a capacity and a container runtime.
-pub(super) async fn agent(
+pub(super) async fn runner(
     app: &TestApp,
     owner: ActorId,
     workspace: WorkspaceId,
     runner: bool,
     capacity: u32,
     runtime: &str,
-) -> Agent {
+) -> Runner {
     let (key, token) = app.app_in(owner, workspace, true).await;
     if runner {
         app.grant(&[PipelineHolder::RUNNER.of(workspace, key.actor())])
             .await;
     }
-    connect(app, key, &token, capacity, runtime, true).await
+    connect(app, key, &token, host(capacity, runtime), true).await
 }
 
-/// Opens the stream of a registered agent with the values of its hello, and waits for the welcome.
-pub(super) async fn connect(
-    app: &TestApp,
-    key: TestKey,
-    token: &str,
-    capacity: u32,
-    runtime: &str,
-    conditional_nodes: bool,
-) -> Agent {
-    let (up, mut down) = app.open_stream(token).await.unwrap();
-    let host = Host {
+/// The host of a runner of 0.7.7, with a capacity and a container runtime, and no program.
+pub(super) fn host(capacity: u32, runtime: &str) -> Host {
+    Host {
         version: "1.0.0".to_owned(),
         os: "linux".to_owned(),
         arch: "x86_64".to_owned(),
@@ -104,11 +96,20 @@ pub(super) async fn connect(
         memory_bytes: 1 << 30,
         capacity,
         container_runtime: runtime.to_owned(),
-        features: Vec::new(),
         protocol: 2,
-        build: String::new(),
-        started_at: None,
-    };
+        ..Host::default()
+    }
+}
+
+/// Opens the stream of a registered runner with this host in its hello, and waits for the welcome.
+pub(super) async fn connect(
+    app: &TestApp,
+    key: TestKey,
+    token: &str,
+    host: Host,
+    conditional_nodes: bool,
+) -> Runner {
+    let (up, mut down) = app.open_stream(token).await.unwrap();
     let hello = OpenStreamRequest {
         message: Some(Up::Hello(Hello {
             host: Some(host),
@@ -117,14 +118,10 @@ pub(super) async fn connect(
         })),
     };
     up.send(hello).await.unwrap();
-    let welcome = timeout(Duration::from_secs(10), down.message())
-        .await
-        .unwrap();
-    assert!(matches!(
-        welcome.unwrap().unwrap().message,
-        Some(Down::Welcome(_))
-    ));
-    Agent { key, up, down }
+    let welcome = timeout(Duration::from_secs(10), down.message()).await;
+    let welcome = welcome.unwrap().unwrap().unwrap().message;
+    assert!(matches!(welcome, Some(Down::Welcome(_))));
+    Runner { key, up, down }
 }
 
 /// Creates a user, a project and a pipeline with these nodes. Returns the user, its workspace,
@@ -141,10 +138,10 @@ pub(super) async fn pipeline(
     (owner, workspace, project, text(&pipeline.id).to_owned())
 }
 
-/// An agent with the role gets a job with the values of its secrets, runs it with events, and
+/// A runner with the role gets a job with the values of its secrets, runs it with events, and
 /// its logs come back in a tail.
 #[sqlx::test(migrations = false)]
-async fn an_agent_runs_a_job_and_sends_its_logs(pool: PgPool) {
+async fn a_runner_runs_a_job_and_sends_its_logs(pool: PgPool) {
     // given
     let app = app(pool).await;
     let mut node = exec_node("build", &[]);
@@ -156,14 +153,14 @@ async fn an_agent_runs_a_job_and_sends_its_logs(pool: PgPool) {
     app.create_secret(owner, &project, "API_TOKEN", "s3cr3t")
         .await
         .unwrap();
-    let mut agent = agent(&app, owner, workspace, true, 1, "").await;
+    let mut runner = runner(&app, owner, workspace, true, 1, "").await;
     let job = app.run_pipeline(owner, &pipeline).await.unwrap();
     let job = text(&job.id).to_owned();
 
     // when
-    let dispatch = agent.dispatch().await;
-    agent.event(&job, EventKind::JobStarted, "").await;
-    agent.event(&job, EventKind::NodeStarted, "build").await;
+    let dispatch = runner.dispatch().await;
+    runner.event(&job, EventKind::JobStarted, "").await;
+    runner.event(&job, EventKind::NodeStarted, "build").await;
     let line = |text: &str| LogLine {
         stream: LogStream::Stdout.into(),
         text: text.to_owned(),
@@ -174,15 +171,15 @@ async fn an_agent_runs_a_job_and_sends_its_logs(pool: PgPool) {
         node_id: "build".to_owned(),
         lines: vec![line("compiling"), line("done")],
     };
-    agent
+    runner
         .up
         .send(OpenStreamRequest {
             message: Some(Up::Logs(logs)),
         })
         .await
         .unwrap();
-    agent.event(&job, EventKind::NodeCompleted, "build").await;
-    agent.event(&job, EventKind::JobCompleted, "").await;
+    runner.event(&job, EventKind::NodeCompleted, "build").await;
+    runner.event(&job, EventKind::JobCompleted, "").await;
     let mut read = app.get_job(owner, &job).await.unwrap();
     for _ in 0..50 {
         if read.status == JobStatus::Completed as i32 {
@@ -201,7 +198,7 @@ async fn an_agent_runs_a_job_and_sends_its_logs(pool: PgPool) {
         ("TOKEN", "s3cr3t", true)
     );
     assert_eq!(read.status, JobStatus::Completed as i32);
-    assert_eq!(text(&read.agent_id), agent.key.app);
+    assert_eq!(text(&read.agent_id), runner.key.app);
     let lines: Vec<_> = tail
         .iter()
         .flat_map(|batch| &batch.lines)
@@ -215,15 +212,15 @@ async fn an_agent_runs_a_job_and_sends_its_logs(pool: PgPool) {
     assert!(after.is_empty());
 }
 
-/// An agent with no role gets no job. An agent with a capacity of 1 gets the second job only
+/// A runner with no role gets no job. A runner with a capacity of 1 gets the second job only
 /// after the end of the first.
 #[sqlx::test(migrations = false)]
 async fn the_placement_follows_the_role_and_the_capacity(pool: PgPool) {
     // given
     let app = app(pool).await;
     let (owner, workspace, _, pipeline) = pipeline(&app, vec![exec_node("build", &[])]).await;
-    let mut idle = agent(&app, owner, workspace, false, 4, "").await;
-    let mut busy = agent(&app, owner, workspace, true, 1, "").await;
+    let mut idle = runner(&app, owner, workspace, false, 4, "").await;
+    let mut busy = runner(&app, owner, workspace, true, 1, "").await;
     let first = text(&app.run_pipeline(owner, &pipeline).await.unwrap().id).to_owned();
     let second = text(&app.run_pipeline(owner, &pipeline).await.unwrap().id).to_owned();
 
@@ -242,7 +239,7 @@ async fn the_placement_follows_the_role_and_the_capacity(pool: PgPool) {
     assert_eq!(failed.status, JobStatus::Failed as i32);
 }
 
-/// A job with a container goes only to an agent with a container runtime. While no such agent is
+/// A job with a container goes only to a runner with a container runtime. While no such runner is
 /// online, the job tells why it waits.
 #[sqlx::test(migrations = false)]
 async fn a_container_job_needs_a_container_runtime(pool: PgPool) {
@@ -253,12 +250,12 @@ async fn a_container_job_needs_a_container_runtime(pool: PgPool) {
         image: "rust:1.97".to_owned(),
     });
     let (owner, workspace, _, pipeline) = pipeline(&app, vec![node]).await;
-    let mut plain = agent(&app, owner, workspace, true, 2, "").await;
+    let mut plain = runner(&app, owner, workspace, true, 2, "").await;
     let job = text(&app.run_pipeline(owner, &pipeline).await.unwrap().id).to_owned();
 
     // when
     let waiting = app.get_job(owner, &job).await.unwrap();
-    let mut docker = agent(&app, owner, workspace, true, 2, "docker").await;
+    let mut docker = runner(&app, owner, workspace, true, 2, "docker").await;
     let dispatch = docker.dispatch().await;
 
     // then
@@ -271,23 +268,23 @@ async fn a_container_job_needs_a_container_runtime(pool: PgPool) {
     assert!(plain.next(Duration::from_millis(300)).await.is_none());
 }
 
-/// A cancel of a running job tells its agent, and a later event of the job gets a cancel too.
+/// A cancel of a running job tells its runner, and a later event of the job gets a cancel too.
 #[sqlx::test(migrations = false)]
-async fn cancel_job_stops_the_job_on_its_agent(pool: PgPool) {
+async fn cancel_job_stops_the_job_on_its_runner(pool: PgPool) {
     // given
     let app = app(pool).await;
     let (owner, workspace, _, pipeline) = pipeline(&app, vec![exec_node("build", &[])]).await;
-    let mut agent = agent(&app, owner, workspace, true, 1, "").await;
+    let mut runner = runner(&app, owner, workspace, true, 1, "").await;
     let job = text(&app.run_pipeline(owner, &pipeline).await.unwrap().id).to_owned();
-    agent.dispatch().await;
-    agent.event(&job, EventKind::JobStarted, "").await;
+    runner.dispatch().await;
+    runner.event(&job, EventKind::JobStarted, "").await;
     tokio::time::sleep(Duration::from_millis(200)).await;
 
     // when
     let cancelled = app.cancel_job(owner, &job).await.unwrap();
-    let told = agent.next(Duration::from_secs(5)).await;
-    agent.event(&job, EventKind::NodeStarted, "build").await;
-    let again = agent.next(Duration::from_secs(5)).await;
+    let told = runner.next(Duration::from_secs(5)).await;
+    runner.event(&job, EventKind::NodeStarted, "build").await;
+    let again = runner.next(Duration::from_secs(5)).await;
 
     // then
     assert_eq!(cancelled.status, JobStatus::Cancelled as i32);

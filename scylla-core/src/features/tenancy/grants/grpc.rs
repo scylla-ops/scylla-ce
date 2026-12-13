@@ -105,7 +105,7 @@ impl AccessService for GrantsGrpc {
 }
 
 impl GrantsGrpc {
-    /// Handles `Grant`. The actor that gets the role must exist, and an agent gets a role only
+    /// Handles `Grant`. The actor that gets the role must exist, and a runner gets a role only
     /// in its own workspace.
     async fn give(&self, request: Request<pb::GrantRequest>) -> Result<pb::GrantResponse, Error> {
         // Authenticate the caller, then read the object, the actor and the role.

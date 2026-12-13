@@ -29,7 +29,7 @@ async fn create_workspace_returns_the_workspace(pool: PgPool) {
     assert_eq!(holders.total, 1);
 }
 
-/// Only a user owns a workspace: an agent cannot create one.
+/// Only a user owns a workspace: a runner cannot create one.
 #[sqlx::test(migrations = false)]
 async fn create_workspace_needs_a_user(pool: PgPool) {
     // given

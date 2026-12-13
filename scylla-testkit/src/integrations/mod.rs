@@ -21,8 +21,8 @@ mod reports;
 mod sources;
 
 pub use apps::{MANIFEST_CLIENT_SECRET, MANIFEST_WEBHOOK_SECRET};
-pub use checkout::TestAgent;
-pub use checks::RunAgent;
+pub use checkout::TestRunner;
+pub use checks::RunRunner;
 pub use events::{DeliveryRow, ModeRow};
 pub use fakes::{FakeProvider, Recorded};
 pub use fixtures::LinkRow;

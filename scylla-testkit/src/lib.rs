@@ -27,12 +27,12 @@ pub use app::{test_access, TestApp};
 pub use identity::{new_key, TestKey};
 pub use integrations::{
     test_github_app, wait_for_requests, DeliveryRow, FakeProvider, LinkRow, ModeRow, Recorded,
-    RunAgent, TestAgent, MANIFEST_CLIENT_SECRET, MANIFEST_WEBHOOK_SECRET, TEST_APP_CLIENT_SECRET,
+    RunRunner, TestRunner, MANIFEST_CLIENT_SECRET, MANIFEST_WEBHOOK_SECRET, TEST_APP_CLIENT_SECRET,
     TEST_APP_PRIVATE_KEY, TEST_APP_PUBLIC_KEY, TEST_APP_WEBHOOK_SECRET,
 };
 pub use logs::Logs;
 pub use mail::Mailbox;
-pub use nodes::{case, exec_node, literal, merge_node, output, rule, switch_node, var};
+pub use nodes::{case, exec_node, literal, merge_node, output, rule, shell_node, switch_node, var};
 pub use platform::{local_relay, Legacy};
 pub use rpc::{id, text, with_token};
 pub use smtp::{Relayed, SmtpRelay};

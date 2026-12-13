@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use crate::app;
 
 /// The Community edition reports its name, no optional feature, the version text of its build and
-/// the image of the agent of the bare version.
+/// the image of the runner of the bare version.
 #[sqlx::test(migrations = false)]
 async fn get_capabilities_reports_the_community_edition(pool: PgPool) {
     // given
@@ -23,18 +23,18 @@ async fn get_capabilities_reports_the_community_edition(pool: PgPool) {
     assert_eq!(
         response.agent_image,
         format!(
-            "ghcr.io/scylla-ops/scylla-agent:{}",
+            "ghcr.io/scylla-ops/scylla-runner:{}",
             env!("CARGO_PKG_VERSION")
         )
     );
 }
 
-/// The settings of the server replace the image of the agent.
+/// The settings of the server replace the image of the runner.
 #[sqlx::test(migrations = false)]
 async fn get_capabilities_gives_the_image_of_the_settings(pool: PgPool) {
     // given
     let options = ServeOptions {
-        agent_image: "registry.example.com/agent:7".to_owned(),
+        runner_image: "registry.example.com/runner:7".to_owned(),
         ..ServeOptions::default()
     };
     let app = TestApp::spawn_with(pool, scylla_ce::edition(), options).await;
@@ -43,5 +43,5 @@ async fn get_capabilities_gives_the_image_of_the_settings(pool: PgPool) {
     let response = app.get_capabilities().await.unwrap();
 
     // then
-    assert_eq!(response.agent_image, "registry.example.com/agent:7");
+    assert_eq!(response.agent_image, "registry.example.com/runner:7");
 }
