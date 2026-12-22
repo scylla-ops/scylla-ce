@@ -7,6 +7,25 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-22
+
+The web app of this release is `scylla-web` 0.8.1. The server and the runner have the same code as
+0.8.0: no new migration, and the runners of 0.8.0 and of 0.7.7 keep working.
+
+### Changed
+
+- From the web app: each list has the same search field, and with the keyboard a control that a
+  list, a table or a dialog cuts at its edge comes whole into view, with its focus ring.
+
+### Fixed
+
+- From the web app: the Docker commands of "Add a runner" put the volume on the folder where the
+  image of the runner keeps its key (`/var/lib/scylla-agent`). With the commands of 0.8.0, the key
+  was not in the volume: the container of an update could not connect, and the runner went
+  offline. A runner that you started with a command of 0.8.0 needs a new join code when you
+  replace its container.
+- `deploy/.env.example`: the comment of `SCYLLA_IMAGE` names the tag `0.8`.
+
 ## [0.8.0] - 2026-12-22
 
 The agent is now the runner, in the names and in the texts, and the old names still work. The new
@@ -501,7 +520,8 @@ place: read the **Breaking** entries of Changed before you move from 0.6.
   each released migration, and a test fails when a released migration changes or goes, or when a
   migration has a CR. The SpiceDB schema also only grows.
 
-[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.7...v0.8.0
 [0.7.7]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.6...v0.7.7
 [0.7.6]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.5...v0.7.6
