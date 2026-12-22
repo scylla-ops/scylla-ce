@@ -7,6 +7,15 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
+The agent is now the runner, in the names and in the texts, and the old names still work. The new
+library `scylla-runner-sdk` builds a runner of your own in Rust, and a runner tells its program
+and the labels that it suggests. A container node can no longer set a variable that the container
+runtime reads on the host: a pipeline that sets `PATH` or a proxy for a container must change.
+The web app of this release is `scylla-web` 0.8.0. The upgrade from 0.7.7 keeps the data: one new
+migration adds three columns to `apps`, and the runners of 0.7.7 keep working.
+
 ### Added
 
 - The hello of a runner tells its program, the version of the program and the labels that it
@@ -18,8 +27,8 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 - The library `scylla-runner-sdk`: build a runner of your own in Rust, with hooks before and after
   each job and each run node, and an executor that runs the attempts of the nodes. The official
   runner `scylla-runner` is built on it, with no hook and `LocalExecutor`. The job hooks and the
-  session write on the log node `.runner`. The guide is `scylla-runner-sdk/README.md`. The next
-  minor version, 0.8.0, is the first version with the library.
+  session write on the log node `.runner`. The guide is `scylla-runner-sdk/README.md`. 0.8.0
+  is the first version with the library.
 - `scylla-proto` and `scylla-runner-sdk` are ready for crates.io. The package of `scylla-proto`
   builds with no `protoc` and no submodule. At a tag `v*`, the release workflow publishes the two
   crates when the secret `CARGO_REGISTRY_TOKEN` exists (`scripts/publish-crates.sh`).
@@ -40,6 +49,7 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
   `RUST_LOG` filter on `scylla_runner` to `scylla_runner_sdk`.
 - The server accepts the log lines of the node `.runner` for each job: the lines of the hooks and
   the executor of a runner.
+- `deploy/compose.yaml` and `deploy/.env.example` run the image tag `0.8` of the server.
 
 ### Fixed
 
@@ -491,7 +501,8 @@ place: read the **Breaking** entries of Changed before you move from 0.6.
   each released migration, and a test fails when a released migration changes or goes, or when a
   migration has a CR. The SpiceDB schema also only grows.
 
-[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.7...HEAD
+[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.7...v0.8.0
 [0.7.7]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.6...v0.7.7
 [0.7.6]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.4...v0.7.5

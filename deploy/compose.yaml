@@ -65,7 +65,7 @@ services:
       retries: 30
 
   migrate:
-    image: ${SCYLLA_IMAGE:-ghcr.io/scylla-ops/scylla-ce:0.7}
+    image: ${SCYLLA_IMAGE:-ghcr.io/scylla-ops/scylla-ce:0.8}
     logging: *logging
     command: ["migrate"]
     env_file: .env
@@ -77,7 +77,7 @@ services:
         condition: service_healthy
 
   scylla-ce:
-    image: ${SCYLLA_IMAGE:-ghcr.io/scylla-ops/scylla-ce:0.7}
+    image: ${SCYLLA_IMAGE:-ghcr.io/scylla-ops/scylla-ce:0.8}
     logging: *logging
     restart: unless-stopped
     command: ["serve"]
