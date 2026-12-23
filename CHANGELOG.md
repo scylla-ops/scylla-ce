@@ -7,6 +7,32 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-23
+
+The web app of this release is `scylla-web` 0.8.2. The server and the runner have the same code as
+0.8.1: no new migration, and the runners of 0.8.1, 0.8.0 and 0.7.7 keep working.
+
+### Added
+
+- From the web app: a right click on a row opens a menu of its actions, in the lists of pipelines,
+  jobs, triggers, secrets, members, apps, runners and projects. Shift+F10 and the Menu key open it
+  too.
+
+### Changed
+
+- From the web app: each list has rows of the same height, and shows one main action and a menu
+  with the others. A list that does not fit in the window shows cards.
+
+### Fixed
+
+- From the web app: a save of a scheduled trigger keeps its hour. Each save moved the hour by the
+  offset between the time zone of the browser and UTC. A trigger whose hour already moved is not
+  repaired: set its hour again.
+- From the web app: a selection ends with its list, thus a bulk delete takes only the items on the
+  screen.
+- From the web app: a list or a page that does not load says so and has a "Try again" button. It
+  said that there was nothing.
+
 ## [0.8.1] - 2026-12-22
 
 The web app of this release is `scylla-web` 0.8.1. The server and the runner have the same code as
@@ -520,7 +546,8 @@ place: read the **Breaking** entries of Changed before you move from 0.6.
   each released migration, and a test fails when a released migration changes or goes, or when a
   migration has a CR. The SpiceDB schema also only grows.
 
-[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.7...v0.8.0
 [0.7.7]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.6...v0.7.7
