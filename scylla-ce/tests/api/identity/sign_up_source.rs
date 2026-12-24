@@ -1,11 +1,15 @@
 //! The tests of the origin of a sign-up: a new account keeps the name of the link of the public
-//! site that brought the person, a bad name never stops a sign-up, and an origin never changes.
+//! site that brought the person, a bad name never stops a sign-up, and an origin never changes. The query of the
+//! sign-ups counts the accounts of a period for each origin.
 
 use scylla_core::SignUpMode;
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool, Row};
 
 use crate::app;
 use crate::identity::accounts::{app_in, PASSWORD};
+
+/// The query of the sign-ups by origin, for `psql`.
+const QUERY: &str = include_str!("../../../../deploy/queries/sign-up-sources.sql");
 
 /// An origin of the tests.
 pub(super) const SOURCE: &str = "home-hero";
@@ -137,4 +141,78 @@ async fn sign_up_with_an_invitation_keeps_the_origin(pool: PgPool) {
         // then
         assert_eq!(account(&pool, email).await, has("active", source));
     }
+}
+
+/// The query counts the accounts of a period in UTC, with its start and without its end, for each
+/// origin: all of them, and those with a verified email. A deleted account is not in the counts.
+#[sqlx::test(migrations = false)]
+async fn the_query_counts_the_sign_ups_by_origin(pool: PgPool) {
+    // given
+    let app = app(pool.clone()).await;
+    let rows = [
+        ("2027-01-01T00:00:00Z", Some(SOURCE), true),
+        ("2027-01-31T23:59:59Z", Some(SOURCE), true),
+        ("2027-01-15T12:00:00Z", Some(SOURCE), false),
+        ("2027-01-15T12:00:00Z", Some(OTHER), true),
+        ("2027-01-15T12:00:00Z", None, false),
+        ("2026-12-31T23:59:59Z", Some(SOURCE), true),
+        ("2027-02-01T00:00:00Z", Some(SOURCE), true),
+    ];
+    for (created, source, verified) in rows {
+        let user = app.user().await;
+        sqlx::query(
+            "WITH email AS (
+                 UPDATE user_emails SET verified_at = CASE WHEN $4 THEN now() END
+                 WHERE user_id = $1
+             )
+             UPDATE users SET created_at = $2::text::timestamptz, sign_up_source = $3
+             WHERE id = $1",
+        )
+        .bind(user.to_db())
+        .bind(created)
+        .bind(source)
+        .bind(verified)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let email = "gone@example.com";
+    app.user_with(email, Some(PASSWORD)).await;
+    sqlx::query(
+        "UPDATE users SET created_at = '2027-01-15T12:00:00Z', sign_up_source = $2
+         WHERE id = (SELECT user_id FROM user_emails WHERE email = $1)",
+    )
+    .bind(email)
+    .bind(SOURCE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let session = app.sign_in(email, PASSWORD).await.unwrap();
+    app.delete_account(&session.token.unwrap().value, PASSWORD)
+        .await
+        .unwrap();
+
+    // when
+    let query = QUERY
+        .replace(":'period_start'", "'2027-01-01'")
+        .replace(":'period_end'", "'2027-02-01'");
+    let counts: Vec<(String, i64, i64)> = sqlx::raw_sql(AssertSqlSafe(query))
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+
+    // then
+    let expected = [
+        ("(all)", 5, 3),
+        (SOURCE, 3, 2),
+        (OTHER, 1, 1),
+        ("(not known)", 1, 0),
+    ];
+    assert_eq!(
+        counts,
+        expected.map(|(origin, created, verified)| (origin.to_owned(), created, verified))
+    );
 }

@@ -7,6 +7,18 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Added
+
+- A new account keeps the origin of its sign-up: the name of the link of the public site that brought
+  the person. `SignUp` takes it in `sign_up_source`, and the start of a sign-in with a provider in
+  `/auth/<slug>/start?from=<name>`. A name that is not correct is ignored, and the sign-up continues.
+  The origin of an account never changes. "Download my data" shows it, and the server erases it 14
+  months after the creation of the account.
+- `deploy/queries/sign-up-sources.sql` counts the accounts created and verified in a period, for each
+  origin.
+- A new migration adds the column `sign_up_source` to `users` and to `sign_in_flows`. The server of
+  0.8.2 keeps working on the new schema.
+
 ## [0.8.2] - 2026-12-23
 
 The web app of this release is `scylla-web` 0.8.2. The server and the runner have the same code as
