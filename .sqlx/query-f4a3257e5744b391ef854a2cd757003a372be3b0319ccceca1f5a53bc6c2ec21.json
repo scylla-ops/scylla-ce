@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET sign_up_source = NULL\n         WHERE sign_up_source IS NOT NULL AND created_at < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f4a3257e5744b391ef854a2cd757003a372be3b0319ccceca1f5a53bc6c2ec21"
+}

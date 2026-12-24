@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.display_name, u.handle, u.status, u.created_at, u.last_sign_in_at,\n                  u.avatar_image_id, u.avatar_color,\n                  p.updated_at AS \"password_changed_at?\",\n                  EXISTS (SELECT 1 FROM instance_admins a WHERE a.user_id = u.id)\n                      AS \"instance_admin!\"\n           FROM users u\n           LEFT JOIN passwords p ON p.user_id = u.id\n           WHERE u.id = $1",
+  "query": "SELECT u.display_name, u.handle, u.status, u.created_at, u.last_sign_in_at,\n                  u.avatar_image_id, u.avatar_color, u.sign_up_source,\n                  p.updated_at AS \"password_changed_at?\",\n                  EXISTS (SELECT 1 FROM instance_admins a WHERE a.user_id = u.id)\n                      AS \"instance_admin!\"\n           FROM users u\n           LEFT JOIN passwords p ON p.user_id = u.id\n           WHERE u.id = $1",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "sign_up_source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "sign_up_source"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "password_changed_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "instance_admin!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -112,8 +123,9 @@
       true,
       true,
       true,
+      true,
       null
     ]
   },
-  "hash": "f94e3e8f460592f8dd2a6c9dd9f2fcd1d17ca3e124363c347c3afbd2f798dff5"
+  "hash": "af44505b2eb75bb71e8863aebc4ef8a10d4854782a09a16d7e1638c385cd3538"
 }

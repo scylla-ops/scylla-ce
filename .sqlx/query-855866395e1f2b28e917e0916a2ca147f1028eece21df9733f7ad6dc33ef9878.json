@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET sign_up_source = 'home-hero',\n                 created_at = now() - interval '14 months' + make_interval(days => $2)\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "855866395e1f2b28e917e0916a2ca147f1028eece21df9733f7ad6dc33ef9878"
+}
