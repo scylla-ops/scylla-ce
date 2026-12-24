@@ -24,6 +24,7 @@ impl TestApp {
             display_name: "New User".to_owned(),
             invitation_token: invitation.to_owned(),
             accepted_terms_version: None,
+            sign_up_source: None,
         };
         self.accounts().sign_up(request).await?;
         Ok(())
@@ -42,6 +43,28 @@ impl TestApp {
             display_name: "New User".to_owned(),
             invitation_token: String::new(),
             accepted_terms_version: terms.map(str::to_owned),
+            sign_up_source: None,
+        };
+        self.accounts().sign_up(request).await?;
+        Ok(())
+    }
+
+    /// Calls `SignUp` with the origin of the person, and no acceptance of the terms. An empty
+    /// invitation token means none.
+    pub async fn sign_up_from(
+        &self,
+        email: &str,
+        password: &str,
+        invitation: &str,
+        source: Option<&str>,
+    ) -> Result<(), Status> {
+        let request = pb::SignUpRequest {
+            email: email.to_owned(),
+            password: password.to_owned(),
+            display_name: "New User".to_owned(),
+            invitation_token: invitation.to_owned(),
+            accepted_terms_version: None,
+            sign_up_source: source.map(str::to_owned),
         };
         self.accounts().sign_up(request).await?;
         Ok(())

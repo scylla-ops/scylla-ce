@@ -2,6 +2,7 @@
 //! sign-in with a password.
 
 use scylla_domain::identity::actors::{Actor, ActorId};
+use scylla_domain::identity::sign_up_source::SignUpSource;
 use scylla_domain::identity::users::{
     Email, Handle, NewUser, Password, SessionId, UserStatus, KIND,
 };
@@ -37,6 +38,8 @@ pub(super) struct SignUp {
     pub(super) invitation: Option<String>,
     /// The version of the terms that the person accepted on the form.
     pub(super) accepted_terms: Option<String>,
+    /// The link of the public site that brought the person, if it is known.
+    pub(super) source: Option<SignUpSource>,
 }
 
 /// Creates a user, with its email, its handle, its password and its personal workspace. A known
@@ -117,9 +120,10 @@ pub(crate) async fn insert_user(
 
 /// Creates a user that signs in with a password. With an invitation for the same email, the
 /// email is verified and the invitation is accepted. When the terms need an acceptance, the
-/// request must accept their current version, and the new user keeps the acceptance. A known
-/// email gets the same answer, and its owner gets a mail: a new link when its account waits for
-/// the check of its email. The known account does not change.
+/// request must accept their current version, and the new user keeps the acceptance. The new user
+/// also keeps the origin of the request. A known email gets the same answer, and its owner gets a
+/// mail: a new link when its account waits for the check of its email. The known account does not
+/// change.
 pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), Error> {
     // Find the invitation, then check the sign-up mode and the acceptance of the terms.
     let invitation = match &input.invitation {
@@ -164,6 +168,9 @@ pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), E
     let actor = insert_user(&mut tx, &new, Some(&hash)).await?;
     if let Some(version) = &accepted {
         terms::record_sign_up(&mut tx, actor.id, version).await?;
+    }
+    if let Some(source) = &input.source {
+        store::set_sign_up_source(&mut tx, actor.id, source).await?;
     }
     if invitation.is_none() {
         let email = new.email.as_str();

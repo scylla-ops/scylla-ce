@@ -2,6 +2,7 @@
 
 use scylla_domain::identity::actors::ActorId;
 use scylla_domain::identity::admins::ListUsers;
+use scylla_domain::identity::sign_up_source::SignUpSource;
 use scylla_domain::identity::users::{ProfileChange, User, UserStatus};
 use scylla_domain::platform::images::{Avatar, GlyphAvatar, IconColor, ImageId};
 use scylla_extension::{Rejection, Tx};
@@ -72,6 +73,22 @@ pub(crate) async fn insert_user(
     .execute(&mut **tx)
     .await
     .map_err(handle_error)?;
+    Ok(())
+}
+
+/// Sets the origin of a new user. Only the transaction that makes the user calls it.
+pub(crate) async fn set_sign_up_source(
+    tx: &mut Tx<'_>,
+    user: ActorId,
+    source: &SignUpSource,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE users SET sign_up_source = $2 WHERE id = $1",
+        user.to_db(),
+        source.as_str(),
+    )
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
