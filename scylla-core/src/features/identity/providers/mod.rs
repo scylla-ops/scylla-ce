@@ -7,6 +7,7 @@ mod github;
 mod http;
 mod identity;
 mod join;
+mod kind;
 mod oidc;
 pub(crate) mod pending;
 mod pending_store;

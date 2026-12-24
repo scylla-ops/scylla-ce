@@ -4,12 +4,13 @@
 
 use std::time::Duration;
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{header, Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use scylla_domain::identity::actors::ActorId;
+use scylla_domain::identity::sign_up_source::SignUpSource;
 use serde::Deserialize;
 
 use super::failure::{code_of_provider, report};
@@ -54,6 +55,7 @@ async fn start(
     State(providers): State<Providers>,
     Path(slug): Path<String>,
     Query(query): Query<StartQuery>,
+    RawQuery(raw): RawQuery,
     headers: HeaderMap,
 ) -> Response {
     let settings = &providers.ctx.settings;
@@ -65,9 +67,10 @@ async fn start(
         },
         false => None,
     };
+    let source = sign_up_source(raw.as_deref().unwrap_or_default());
     let secure = settings.secure_cookies();
     match providers
-        .start(&slug, query.return_to.as_deref(), link_user)
+        .start(&slug, query.return_to.as_deref(), link_user, source)
         .await
     {
         Ok((url, browser)) => redirect(
@@ -75,6 +78,16 @@ async fn start(
             [cookie::set(cookie::FLOW, &browser, FLOW_TTL, secure)],
         ),
         Err(error) => error_page(web, report(&error), &slug, query.link, []),
+    }
+}
+
+/// Returns the origin of the person: the only `from` of the query, if it has the form of an origin.
+/// A bad or repeated `from` gives none, and never stops a sign-in.
+fn sign_up_source(query: &str) -> Option<SignUpSource> {
+    let mut names = url::form_urlencoded::parse(query.as_bytes()).filter(|(key, _)| key == "from");
+    match (names.next(), names.next()) {
+        (Some((_, name)), None) => SignUpSource::from_name(&name),
+        _ => None,
     }
 }
 

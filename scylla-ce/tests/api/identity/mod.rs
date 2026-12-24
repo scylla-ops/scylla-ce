@@ -32,6 +32,7 @@ mod oidc;
 mod personal_tokens;
 mod profile;
 mod provider_pictures;
+mod provider_sign_up_source;
 mod runner_metrics;
 mod runner_programs;
 mod runner_protocol;

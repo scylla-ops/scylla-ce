@@ -6,8 +6,8 @@ use scylla_domain::identity::actors::ActorId;
 use scylla_domain::platform::images::{Image, Upload};
 use url::Url;
 
+use super::kind::{self, Kind};
 use super::picture_store;
-use super::service::{self, Kind};
 use super::store::{self, ProviderRow};
 use crate::api::web::policy::github_avatars;
 use crate::features::identity::accounts::{self, AccountContext};
@@ -55,7 +55,7 @@ pub(crate) async fn square_png(
     url: &str,
 ) -> Result<Vec<u8>, String> {
     // A GitHub photo must come from an avatar host of its GitHub.
-    if let Kind::GitHub(settings) = service::kind(provider).map_err(|error| error.to_string())? {
+    if let Kind::GitHub(settings) = kind::kind(provider).map_err(|error| error.to_string())? {
         let origin = Url::parse(url).map(|url| url.origin().ascii_serialization());
         if !origin.is_ok_and(|origin| github_avatars(&settings.web_url).contains(&origin)) {
             return Err("the photo is not on an avatar host of the GitHub".to_owned());

@@ -4,6 +4,7 @@
 //! photo that the provider gives.
 
 use scylla_domain::identity::actors::{Actor, ActorId};
+use scylla_domain::identity::sign_up_source::SignUpSource;
 use scylla_domain::identity::users::{Email, NewUser, UserStatus, KIND};
 use scylla_domain::Name;
 
@@ -32,15 +33,17 @@ enum Found {
     KnownEmail(KnownEmail),
 }
 
-/// Ends a sign-in in a browser: a known email waits for the password of its account.
+/// Ends a sign-in in a browser: a known email waits for the password of its account. Only a new
+/// user keeps the origin.
 pub(super) async fn browser_sign_in(
     ctx: &AccountContext,
     provider: &ProviderRow,
     identity: ExternalIdentity,
     return_to: &str,
     client: &Client,
+    source: Option<&SignUpSource>,
 ) -> Result<Joined, Error> {
-    match find(ctx, provider, identity, client).await? {
+    match find(ctx, provider, identity, client, source).await? {
         Found::SignedIn(_, opened) => Ok(Joined::SignedIn(opened)),
         Found::KnownEmail(known) => {
             let token = pending::start(ctx, provider, known, return_to).await?;
@@ -50,26 +53,28 @@ pub(super) async fn browser_sign_in(
 }
 
 /// Signs in the user of an identity for a native client, or makes a user as the provider and the
-/// sign-up mode allow. It has no page for a password, so a known email stays refused.
+/// sign-up mode allow. It has no page for a password, so a known email stays refused. The client
+/// gives no origin.
 pub(super) async fn sign_in(
     ctx: &AccountContext,
     provider: &ProviderRow,
     identity: ExternalIdentity,
     client: &Client,
 ) -> Result<(Actor, Opened), Error> {
-    match find(ctx, provider, identity, client).await? {
+    match find(ctx, provider, identity, client, None).await? {
         Found::SignedIn(actor, opened) => Ok((actor, opened)),
         Found::KnownEmail(_) => Err(pending::email_in_use()),
     }
 }
 
 /// Signs in the user of an identity, or makes a user as the provider and the sign-up mode allow. A
-/// new user needs a verified email that no account has.
+/// new user needs a verified email that no account has, and keeps the origin.
 async fn find(
     ctx: &AccountContext,
     provider: &ProviderRow,
     identity: ExternalIdentity,
     client: &Client,
+    source: Option<&SignUpSource>,
 ) -> Result<Found, Error> {
     // Sign in the user of a known identity, if its account is active.
     let (methods, ttl) = ([provider.slug.clone()], ctx.settings.session_ttl);
@@ -127,7 +132,7 @@ async fn find(
         SignUpMode::Open => None,
     };
 
-    // Make the user with its identity, open its session, and import the photo of the provider.
+    // Make the user with its origin and its identity, open its session, and import its photo.
     let new = NewUser {
         display_name: display_name(identity.name, &email),
         email,
@@ -136,6 +141,9 @@ async fn find(
         password: None,
     };
     let actor = accounts::insert_user(&mut tx, &new, None).await?;
+    if let Some(source) = source {
+        accounts::set_sign_up_source(&mut tx, actor.id, source).await?;
+    }
     let (email, picture) = (Some(new.email.as_str()), identity.picture.as_deref());
     store::link(
         &mut tx,

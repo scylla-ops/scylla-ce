@@ -8,13 +8,13 @@ use crate::app;
 use crate::identity::accounts::{app_in, PASSWORD};
 
 /// An origin of the tests.
-const SOURCE: &str = "home-hero";
+pub(super) const SOURCE: &str = "home-hero";
 
 /// Another origin of the tests.
 const OTHER: &str = "pricing";
 
 /// Returns the state and the origin of the account of an email. The account must exist.
-async fn account(pool: &PgPool, email: &str) -> (String, Option<String>) {
+pub(super) async fn account(pool: &PgPool, email: &str) -> (String, Option<String>) {
     sqlx::query_as(
         "SELECT u.status, u.sign_up_source
          FROM users u JOIN user_emails e ON e.user_id = u.id
@@ -27,7 +27,7 @@ async fn account(pool: &PgPool, email: &str) -> (String, Option<String>) {
 }
 
 /// Makes the answer of `account` for the tests.
-fn has(status: &str, source: Option<&str>) -> (String, Option<String>) {
+pub(super) fn has(status: &str, source: Option<&str>) -> (String, Option<String>) {
     (status.to_owned(), source.map(str::to_owned))
 }
 
