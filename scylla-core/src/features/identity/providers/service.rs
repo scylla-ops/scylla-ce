@@ -7,26 +7,20 @@ use std::sync::Arc;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use scylla_domain::identity::actors::{Actor, ActorId};
+use scylla_domain::identity::sign_up_source::SignUpSource;
 use scylla_extension::AccessError;
 use sqlx::PgPool;
 
-use super::github::{self, GitHubSettings};
+use super::github;
 use super::join::Joined;
-use super::oidc::{OidcClients, OidcSettings};
+use super::kind::{self, Kind};
+use super::oidc::OidcClients;
 use super::store::{self, FlowRow, ProviderRow};
 use super::{join, ExternalIdentity};
 use crate::features::identity::accounts::{refused, AccountContext};
 use crate::features::identity::sessions::{Client, Opened};
 use crate::infra::secret;
 use crate::Error;
-
-/// The kind of a provider, with its settings.
-pub(super) enum Kind {
-    /// An OpenID Connect provider.
-    Oidc(OidcSettings),
-    /// GitHub or GitHub Enterprise Server.
-    GitHub(GitHubSettings),
-}
 
 /// The end of a callback.
 pub(crate) enum Outcome {
@@ -73,12 +67,13 @@ impl Providers {
     }
 
     /// Starts a sign-in, or a link for a signed-in user. Returns the URL of the provider and
-    /// the token of the browser cookie.
+    /// the token of the browser cookie. A link keeps no origin.
     pub(crate) async fn start(
         &self,
         slug: &str,
         return_to: Option<&str>,
         link_user: Option<ActorId>,
+        source: Option<SignUpSource>,
     ) -> Result<(String, String), Error> {
         // Find the provider, and keep a return address of the web app only.
         let provider = self.provider(slug).await?;
@@ -98,6 +93,7 @@ impl Providers {
             nonce: nonce.clone(),
             link_user,
             return_to,
+            sign_up_source: source.filter(|_| link_user.is_none()),
         };
         let mut tx = self.ctx.pool.begin().await?;
         store::insert_flow(&mut tx, &secret::hash(&state), &flow).await?;
@@ -106,7 +102,7 @@ impl Providers {
         // Make the URL of the provider.
         let challenge = secret::pkce_challenge(&verifier);
         let redirect = self.redirect_uri(slug);
-        let url = match kind(&provider)? {
+        let url = match kind::kind(&provider)? {
             Kind::Oidc(oidc) => {
                 let oidc_url = self
                     .oidc
@@ -160,8 +156,9 @@ impl Providers {
             join::link(&self.ctx, &provider, identity, user).await?;
             return Ok(Outcome::Linked);
         }
-        let return_to = &flow.return_to;
-        let joined = join::browser_sign_in(&self.ctx, &provider, identity, return_to, client);
+        let (return_to, source) = (&flow.return_to, flow.sign_up_source.as_ref());
+        let joined =
+            join::browser_sign_in(&self.ctx, &provider, identity, return_to, client, source);
         Ok(match joined.await? {
             Joined::SignedIn(opened) => Outcome::SignedIn(opened),
             Joined::Waits(token) => Outcome::Waits(token),
@@ -180,7 +177,7 @@ impl Providers {
         let providers = list_enabled(&self.ctx.pool).await?;
         let found = providers
             .into_iter()
-            .find_map(|provider| match kind(&provider) {
+            .find_map(|provider| match kind::kind(&provider) {
                 Ok(Kind::Oidc(settings)) if settings.issuer == issuer => Some((provider, settings)),
                 _ => None,
             });
@@ -204,7 +201,7 @@ impl Providers {
         let redirect = self.redirect_uri(&provider.slug);
         let secret = self.client_secret(provider)?;
         let verifier = &flow.pkce_verifier;
-        match kind(provider)? {
+        match kind::kind(provider)? {
             Kind::Oidc(settings) => {
                 let exchange =
                     self.oidc
@@ -257,26 +254,6 @@ pub(crate) async fn list_enabled(pool: &PgPool) -> Result<Vec<ProviderRow>, Erro
     let providers = store::list(&mut tx, true).await?;
     tx.commit().await?;
     Ok(providers)
-}
-
-/// Reads the kind and the settings of a provider.
-pub(super) fn kind(provider: &ProviderRow) -> Result<Kind, Error> {
-    let settings = provider.settings.clone();
-    let invalid = |error: serde_json::Error| {
-        Error::Internal(format!(
-            "the settings of {} are not valid: {error}",
-            provider.slug
-        ))
-    };
-    match provider.kind.as_str() {
-        "oidc" => serde_json::from_value(settings)
-            .map(Kind::Oidc)
-            .map_err(invalid),
-        "github" => serde_json::from_value(settings)
-            .map(Kind::GitHub)
-            .map_err(invalid),
-        other => Err(Error::Internal(format!("unknown provider kind {other}"))),
-    }
 }
 
 /// Reads the issuer of an ID token with no check. The check comes after, with the provider.

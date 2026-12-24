@@ -1,6 +1,7 @@
 //! The gRPC handler of `AccountService`. Its RPCs need no token: they make accounts and
 //! sessions.
 
+use scylla_domain::identity::sign_up_source::SignUpSource;
 use scylla_extension::{Binding, IssuedToken};
 use scylla_proto::accounts::v1 as pb;
 use scylla_proto::accounts::v1::account_service_server::{AccountService, AccountServiceServer};
@@ -45,6 +46,9 @@ impl AccountService for AccountsGrpc {
             display_name: parse::field(request.display_name, "display_name")?,
             invitation: Some(request.invitation_token).filter(|token| !token.is_empty()),
             accepted_terms: request.accepted_terms_version,
+            source: request
+                .sign_up_source
+                .and_then(|name| SignUpSource::from_name(&name)),
         };
         service::sign_up(&self.ctx, input).await?;
         Ok(Response::new(pb::SignUpResponse {}))

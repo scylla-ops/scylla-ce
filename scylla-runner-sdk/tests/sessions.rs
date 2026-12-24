@@ -6,12 +6,14 @@ pub mod support;
 
 use std::time::Duration;
 
+#[cfg(unix)]
 use scylla_domain::identity::actors::ActorId;
 use scylla_proto::pipelines::v1::JobStatus;
 use scylla_runner_sdk::{
-    Attempt, BoxFuture, Context, Error, Executor, Exit, Hook, Job, LocalExecutor, Node, Runner,
-    Session,
+    Attempt, BoxFuture, Context, Error, Executor, Exit, Job, LocalExecutor, Runner, Session,
 };
+#[cfg(unix)]
+use scylla_runner_sdk::{Hook, Node};
 use scylla_testkit::shell_node;
 use sqlx::PgPool;
 use support::Calls;
@@ -90,8 +92,10 @@ fn runner(calls: &Calls, slow_open: bool, stuck_remove: bool) -> Runner {
 }
 
 /// A hook that gives the node `image` an image.
+#[cfg(unix)]
 struct Imager;
 
+#[cfg(unix)]
 impl Hook for Imager {
     fn before_node<'a>(
         &'a self,

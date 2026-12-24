@@ -2,6 +2,7 @@
 //! function runs in the transaction of the caller.
 
 use scylla_domain::identity::actors::ActorId;
+use scylla_domain::identity::sign_up_source::SignUpSource;
 use scylla_domain::identity::users::ProviderId;
 use scylla_extension::Tx;
 use sqlx::types::Json;
@@ -58,6 +59,8 @@ pub(super) struct FlowRow {
     pub(super) link_user: Option<ActorId>,
     /// Where the browser goes after the sign-in.
     pub(super) return_to: String,
+    /// The origin of the person, for a new account.
+    pub(super) sign_up_source: Option<SignUpSource>,
 }
 
 /// Returns the provider of a slug, or `None`.
@@ -221,8 +224,8 @@ pub(super) async fn insert_flow(
 ) -> Result<(), Error> {
     sqlx::query!(
         "INSERT INTO sign_in_flows (state_hash, provider_id, browser_hash, pkce_verifier, nonce,
-                                    link_user_id, return_to, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + interval '10 minutes')",
+                                    link_user_id, return_to, sign_up_source, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + interval '10 minutes')",
         state_hash,
         flow.provider_id.to_db(),
         flow.browser_hash,
@@ -230,6 +233,7 @@ pub(super) async fn insert_flow(
         flow.nonce,
         flow.link_user.map(ActorId::to_db),
         flow.return_to,
+        flow.sign_up_source.as_ref().map(SignUpSource::as_str),
     )
     .execute(&mut **tx)
     .await?;
@@ -246,7 +250,8 @@ pub(super) async fn take_flow(
         .await?;
     let row = sqlx::query!(
         "DELETE FROM sign_in_flows WHERE state_hash = $1
-         RETURNING provider_id, browser_hash, pkce_verifier, nonce, link_user_id, return_to",
+         RETURNING provider_id, browser_hash, pkce_verifier, nonce, link_user_id, return_to,
+                   sign_up_source",
         state_hash
     )
     .fetch_optional(&mut **tx)
@@ -258,6 +263,9 @@ pub(super) async fn take_flow(
         nonce: row.nonce,
         link_user: row.link_user_id.map(ActorId::from_db),
         return_to: row.return_to,
+        sign_up_source: row
+            .sign_up_source
+            .and_then(|name| SignUpSource::from_name(&name)),
     }))
 }
 

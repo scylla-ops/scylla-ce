@@ -4,14 +4,18 @@
 
 pub mod support;
 
+#[cfg(unix)]
 use std::sync::atomic::{AtomicU32, Ordering};
+#[cfg(unix)]
 use std::sync::Arc;
 use std::time::Duration;
 
-use scylla_proto::pipelines::v1::{Container, JobStatus, NodeStatus, Script};
-use scylla_runner_sdk::{
-    Attempt, BoxFuture, Context, Error, Executor, Exit, Job, LocalExecutor, Runner, Session,
-};
+#[cfg(unix)]
+use scylla_proto::pipelines::v1::Script;
+use scylla_proto::pipelines::v1::{Container, JobStatus, NodeStatus};
+#[cfg(unix)]
+use scylla_runner_sdk::LocalExecutor;
+use scylla_runner_sdk::{Attempt, BoxFuture, Context, Error, Executor, Exit, Job, Runner, Session};
 use scylla_testkit::shell_node;
 use sqlx::PgPool;
 
@@ -55,6 +59,7 @@ impl Session for EchoSession {
 }
 
 /// A wrapper of `LocalExecutor` that counts the opens of its sessions.
+#[cfg(unix)]
 struct Counted {
     /// The executor that runs the attempts.
     inner: LocalExecutor,
@@ -62,6 +67,7 @@ struct Counted {
     opens: Arc<AtomicU32>,
 }
 
+#[cfg(unix)]
 impl Executor for Counted {
     fn container_runtime(&self) -> Option<&str> {
         self.inner.container_runtime()

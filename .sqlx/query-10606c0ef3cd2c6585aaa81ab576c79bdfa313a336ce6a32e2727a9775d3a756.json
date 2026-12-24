@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sign_in_flows (state_hash, provider_id, browser_hash, pkce_verifier, nonce,\n                                    link_user_id, return_to, sign_up_source, expires_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + interval '10 minutes')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "10606c0ef3cd2c6585aaa81ab576c79bdfa313a336ce6a32e2727a9775d3a756"
+}

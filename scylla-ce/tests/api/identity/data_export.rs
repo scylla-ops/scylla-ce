@@ -1,12 +1,13 @@
 //! The tests of the export of the data of an account: the rows of the caller, with no secret and
 //! no data of another user.
 
+use scylla_core::SignUpMode;
 use scylla_testkit::{Role, TestApp};
 use serde_json::Value;
 use sqlx::PgPool;
 use tonic::Code;
 
-use crate::identity::accounts::PASSWORD;
+use crate::identity::accounts::{app_in, PASSWORD};
 use crate::{app, assert_code};
 
 /// Signs in a user with a password, and returns its access token.
@@ -69,6 +70,32 @@ async fn export_account_data_gives_the_rows_of_the_caller(pool: PgPool) {
     assert!(data["edition"].as_object().unwrap().is_empty());
     assert!(!json.contains(&created.unwrap().secret));
     assert!(!json.contains("argon2"));
+}
+
+/// The export holds the origin of the sign-up, or null when it is not known.
+#[sqlx::test(migrations = false)]
+async fn export_account_data_gives_the_origin_of_the_sign_up(pool: PgPool) {
+    // given
+    let app = app_in(pool, SignUpMode::Open).await;
+    let cases = [
+        ("ada@example.com", Some("home-hero")),
+        ("grace@example.com", None),
+    ];
+
+    for (email, source) in cases {
+        // given
+        app.sign_up_from(email, PASSWORD, "", source).await.unwrap();
+        let link = app.mails.token(email, "verify-email").await;
+        app.verify_email(&link).await.unwrap();
+        let token = token_of(&app, email).await;
+
+        // when
+        let (_, data) = export(&app, &token).await;
+
+        // then
+        let account = data["account"].as_object().unwrap();
+        assert_eq!(account["sign_up_source"], serde_json::json!(source));
+    }
 }
 
 /// The export holds no data of another user.

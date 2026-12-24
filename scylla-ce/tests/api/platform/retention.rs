@@ -1,6 +1,6 @@
 //! The tests of the retention: a pass deletes the closed sessions, the used or ended links of the
 //! mails, the ended invitations and the proof of the terms of the deleted accounts after their time
-//! in the settings, and keeps the others.
+//! in the settings, and keeps the others. It also erases the origin of the old accounts.
 
 use scylla_core::features::platform::retention::{self, RetentionSettings};
 use scylla_domain::identity::actors::ActorId;
@@ -213,6 +213,44 @@ async fn a_pass_deletes_the_terms_proofs_after_five_years(pool: PgPool) {
     let mut kept = vec![recent.to_db(), live.to_db()];
     kept.sort();
     assert_eq!(left, kept);
+}
+
+/// A pass erases the origin of an account made more than 14 months ago, and keeps the origin of a
+/// newer account. The old account stays, and its user can still sign in.
+#[sqlx::test(migrations = false)]
+async fn a_pass_erases_the_origin_of_the_accounts_after_14_months(pool: PgPool) {
+    // given
+    let app = app(pool.clone()).await;
+    let emails = ["old@example.com", "recent@example.com"];
+    for (email, days) in emails.into_iter().zip([-1, 1]) {
+        let user = app.user_with(email, Some(PASSWORD)).await;
+        sqlx::query!(
+            "UPDATE users SET sign_up_source = 'home-hero',
+                 created_at = now() - interval '14 months' + make_interval(days => $2)
+             WHERE id = $1",
+            user.to_db(),
+            days,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // when
+    retention::run(&pool, &RetentionSettings::default())
+        .await
+        .unwrap();
+
+    // then
+    let left = sqlx::query_scalar!(
+        "SELECT u.sign_up_source FROM users u JOIN user_emails e ON e.user_id = u.id
+         ORDER BY e.email"
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, [None, Some("home-hero".to_owned())]);
+    assert!(app.sign_in(emails[0], PASSWORD).await.is_ok());
 }
 
 /// Returns the ids of the sessions of a user, oldest first.

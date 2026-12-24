@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.sign_up_source FROM users u JOIN user_emails e ON e.user_id = u.id\n         ORDER BY e.email",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sign_up_source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "sign_up_source"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "7f8fb9603e1a4635439312973dd0d83732c91acea27ef4df4c4752b347d5561b"
+}

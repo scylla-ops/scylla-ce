@@ -30,6 +30,6 @@ pub(crate) use reset::send_reset;
 pub use service::{create_admin, create_user, PERSONAL};
 pub(crate) use service::{created, insert_user, refused, signed_in};
 pub(crate) use store::{
-    account_of_email, find_user, lock_user, record_sign_in, set_status, verified_emails,
-    EmailAccount,
+    account_of_email, find_user, lock_user, record_sign_in, set_sign_up_source, set_status,
+    verified_emails, EmailAccount,
 };

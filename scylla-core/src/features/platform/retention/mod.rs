@@ -1,5 +1,5 @@
 //! The retention feature: a task deletes the rows with personal data some time after their use,
-//! as the settings tell.
+//! as the settings tell, and erases the origin of the old accounts.
 
 mod service;
 mod settings;

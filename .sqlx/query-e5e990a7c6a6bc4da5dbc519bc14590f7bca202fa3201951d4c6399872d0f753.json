@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM sign_in_flows WHERE state_hash = $1\n         RETURNING provider_id, browser_hash, pkce_verifier, nonce, link_user_id, return_to",
+  "query": "DELETE FROM sign_in_flows WHERE state_hash = $1\n         RETURNING provider_id, browser_hash, pkce_verifier, nonce, link_user_id, return_to,\n                   sign_up_source",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "return_to"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "sign_up_source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sign_in_flows",
+            "name": "sign_up_source"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +92,9 @@
       false,
       false,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "3147d7ec24502538e8f4e9476ad291b2bc6ef18bba4bf310ab8d91976f83448b"
+  "hash": "e5e990a7c6a6bc4da5dbc519bc14590f7bca202fa3201951d4c6399872d0f753"
 }

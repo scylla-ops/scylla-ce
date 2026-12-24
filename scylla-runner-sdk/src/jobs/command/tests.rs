@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::extend::{Attempt, EnvVar, Job, Node, Shell, Step};
+#[cfg(unix)]
+use crate::extend::Shell;
+use crate::extend::{Attempt, EnvVar, Job, Node, Step};
 
 /// Makes a new folder of a job in the temporary folder, with its folder `.scylla`.
 fn job_dir() -> PathBuf {

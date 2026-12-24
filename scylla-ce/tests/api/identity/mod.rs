@@ -4,7 +4,8 @@
 //! Apps, their labels, their icons, their creators, their keys, their API tokens with their limits
 //! and their CI identities, the personal tokens and their switches, the streams of the runners, the
 //! samples of their machines and their install scripts, the state of a user, the export of its
-//! data, its acceptances of the terms with their proof after a deletion, and the hooks of a user.
+//! data, its acceptances of the terms with their proof after a deletion, the origin of its sign-up,
+//! and the hooks of a user.
 
 pub(crate) mod accounts;
 mod admins;
@@ -31,6 +32,7 @@ mod oidc;
 mod personal_tokens;
 mod profile;
 mod provider_pictures;
+mod provider_sign_up_source;
 mod runner_metrics;
 mod runner_programs;
 mod runner_protocol;
@@ -42,6 +44,7 @@ mod sign_in_errors;
 mod sign_in_link;
 mod sign_in_link_refusals;
 mod sign_in_mails;
+mod sign_up_source;
 mod terms;
 mod terms_proof;
 mod token_limits;
