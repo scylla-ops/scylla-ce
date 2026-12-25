@@ -188,8 +188,8 @@ pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), E
     Ok(())
 }
 
-/// Verifies an email with the token of its link, and activates its user.
-pub(super) async fn verify_email(ctx: &AccountContext, token: &str) -> Result<(), Error> {
+/// Verifies an email with the token of its link, and activates its user. Returns the email.
+pub(super) async fn verify_email(ctx: &AccountContext, token: &str) -> Result<String, Error> {
     let mut tx = ctx.pool.begin().await?;
     let redeemed = one_time::redeem(&mut tx, Purpose::VerifyEmail, token, None)
         .await?
@@ -198,7 +198,7 @@ pub(super) async fn verify_email(ctx: &AccountContext, token: &str) -> Result<()
     invitations::announce_open(&mut tx, redeemed.user, &redeemed.email).await?;
     tx.commit().await?;
     tracing::info!(event = "account.verified", user = %redeemed.user);
-    Ok(())
+    Ok(redeemed.email)
 }
 
 /// Checks an email or a handle and a password, and opens a session.

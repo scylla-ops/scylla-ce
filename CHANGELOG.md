@@ -7,6 +7,12 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Added
+
+- The answers of `VerifyEmail` and `ResetPassword` give the email address that the link went to, so
+  that the web app opens its sign-in page with the address in the field. A link that is unknown,
+  used or expired still gives `INVALID_ARGUMENT`, and no address.
+
 ## [0.8.4] - 2026-12-25
 
 The repositories of a GitHub connection now follow what a person can access on GitHub. The web app

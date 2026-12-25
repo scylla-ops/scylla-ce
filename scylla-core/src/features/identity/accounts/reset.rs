@@ -90,13 +90,13 @@ async fn send_link(
 }
 
 /// Sets a new password with the token of a reset link. The link proves the email, and each
-/// session of the user closes. The notice names the client of the request.
+/// session of the user closes. The notice names the client of the request. Returns the email.
 pub(super) async fn reset_password(
     ctx: &AccountContext,
     token: &str,
     password: Password,
     client: &Client,
-) -> Result<(), Error> {
+) -> Result<String, Error> {
     let hash = password::hash(password.as_str().to_owned()).await?;
     let mut tx = ctx.pool.begin().await?;
     let redeemed = one_time::redeem(&mut tx, Purpose::ResetPassword, token, None)
@@ -112,5 +112,5 @@ pub(super) async fn reset_password(
     mails::queue(&mut tx, ctx, "password-changed", mail).await?;
     tx.commit().await?;
     tracing::info!(event = "password.changed", user = %redeemed.user, via = "reset");
-    Ok(())
+    Ok(redeemed.email)
 }

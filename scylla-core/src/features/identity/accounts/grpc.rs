@@ -58,8 +58,8 @@ impl AccountService for AccountsGrpc {
         &self,
         request: Request<pb::VerifyEmailRequest>,
     ) -> Result<Response<pb::VerifyEmailResponse>, Status> {
-        service::verify_email(&self.ctx, &request.into_inner().token).await?;
-        Ok(Response::new(pb::VerifyEmailResponse {}))
+        let email = service::verify_email(&self.ctx, &request.into_inner().token).await?;
+        Ok(Response::new(pb::VerifyEmailResponse { email }))
     }
 
     async fn resend_verification_email(
@@ -123,8 +123,8 @@ impl AccountService for AccountsGrpc {
         let client = Client::of_grpc(&request, self.ctx.settings.trust_forwarded);
         let request = request.into_inner();
         let password = parse::field(request.password, "password")?;
-        reset::reset_password(&self.ctx, &request.token, password, &client).await?;
-        Ok(Response::new(pb::ResetPasswordResponse {}))
+        let email = reset::reset_password(&self.ctx, &request.token, password, &client).await?;
+        Ok(Response::new(pb::ResetPasswordResponse { email }))
     }
 
     async fn list_sign_in_methods(

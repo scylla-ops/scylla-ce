@@ -71,12 +71,11 @@ impl TestApp {
     }
 
     /// Calls `VerifyEmail`.
-    pub async fn verify_email(&self, token: &str) -> Result<(), Status> {
+    pub async fn verify_email(&self, token: &str) -> Result<pb::VerifyEmailResponse, Status> {
         let request = pb::VerifyEmailRequest {
             token: token.to_owned(),
         };
-        self.accounts().verify_email(request).await?;
-        Ok(())
+        Ok(self.accounts().verify_email(request).await?.into_inner())
     }
 
     /// Calls `ResendVerificationEmail`. The server sends the mail after its answer.
@@ -122,13 +121,16 @@ impl TestApp {
     }
 
     /// Calls `ResetPassword`.
-    pub async fn reset_password(&self, token: &str, password: &str) -> Result<(), Status> {
+    pub async fn reset_password(
+        &self,
+        token: &str,
+        password: &str,
+    ) -> Result<pb::ResetPasswordResponse, Status> {
         let request = pb::ResetPasswordRequest {
             token: token.to_owned(),
             password: password.to_owned(),
         };
-        self.accounts().reset_password(request).await?;
-        Ok(())
+        Ok(self.accounts().reset_password(request).await?.into_inner())
     }
 
     /// Calls `Refresh` with a refresh token.
