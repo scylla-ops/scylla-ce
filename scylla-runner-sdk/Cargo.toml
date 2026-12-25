@@ -49,3 +49,4 @@ scylla-ce.workspace = true
 scylla-domain.workspace = true
 scylla-testkit.workspace = true
 sqlx.workspace = true
+tokio-test.workspace = true

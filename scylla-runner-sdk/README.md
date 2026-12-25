@@ -41,7 +41,7 @@ fn main() -> ExitCode {
 - `join <url> <code>` makes a key pair, joins the App of the join code, and writes the file of the runner. `--force` replaces the file.
 - `run` connects to the server and runs the jobs until a stop. Its options are `--workspace-root`, `--capacity`, `--container-runtime`, `--keep-workspace`, `--url` and `--join-code`, with the variables `SCYLLA_RUNNER_WORKSPACE_ROOT`, `SCYLLA_RUNNER_CAPACITY`, `SCYLLA_RUNNER_CONTAINER_RUNTIME`, `SCYLLA_RUNNER_KEEP_WORKSPACE`, `SCYLLA_URL` and `SCYLLA_JOIN_CODE`. On Windows, `--service` runs the runner as a Windows service.
 - `--config` (`SCYLLA_RUNNER_CONFIG`) is the file of the runner. `--protocol` prints the runner protocol and stops.
-- The exit code is 0 after a stop, 2 for a bad command line, 78 when the server refuses the runner for good, and 1 for each other error.
+- The exit code is 0 after a stop, 2 for a bad command line, 78 when the server refuses the runner for good, and 1 for each other error. An HTTP error of a proxy in front of the server is not a refusal of the server: `run` connects again, and `join` fails with the code 1.
 
 Then join and run, as with the official runner:
 

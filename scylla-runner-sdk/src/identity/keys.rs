@@ -9,8 +9,8 @@ use scylla_proto::apps::v1::AppAssertion;
 use scylla_proto::auth::v1::token_service_client::TokenServiceClient;
 use scylla_proto::auth::v1::ExchangeAppAssertionRequest;
 use scylla_proto::common::v1::Id;
-use tonic::transport::Channel;
 
+use super::{answer_in_time, ServerChannel};
 use crate::config::RunnerConfig;
 use crate::runner::RunnerError;
 
@@ -33,7 +33,10 @@ pub(crate) struct Token {
 }
 
 /// Signs a new assertion with the private key of the file, and exchanges it for a token.
-pub(crate) async fn token(channel: Channel, config: &RunnerConfig) -> Result<Token, RunnerError> {
+pub(crate) async fn token(
+    channel: ServerChannel,
+    config: &RunnerConfig,
+) -> Result<Token, RunnerError> {
     // Read the private key.
     let bytes =
         hex::decode(&config.private_key).map_err(|error| RunnerError::File(error.to_string()))?;
@@ -70,9 +73,10 @@ pub(crate) async fn token(channel: Channel, config: &RunnerConfig) -> Result<Tok
     };
 
     // Exchange it.
-    let response = TokenServiceClient::new(channel)
-        .exchange_app_assertion(request)
-        .await
+    let mut client = TokenServiceClient::new(channel);
+    let exchange = client.exchange_app_assertion(request);
+    let response = answer_in_time("the exchange of the key for a token", exchange)
+        .await?
         .map_err(|status| RunnerError::of_status(&status))?;
     let token = response
         .into_inner()

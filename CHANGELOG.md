@@ -25,6 +25,16 @@ keep working.
 - A new migration adds the column `sign_up_source` to `users` and to `sign_in_flows`. The server of
   0.8.2 keeps working on the new schema.
 
+### Fixed
+
+- A runner comes back after a failure of the reverse proxy in front of the server, with no manual
+  restart. An HTTP error of the proxy, for example a 403, stopped the runner with "the server
+  refuses the runner", and a call with no answer blocked it for ever with no log line. The runner
+  now tries again after each of the two, waits at most 20 seconds for each answer, and logs the
+  step that got no answer. A join that gets the 401 of a proxy no longer says that the join code is
+  wrong. A revoked key or a deleted App still stops the runner with the exit code 78. Update your
+  runners to get this fix.
+
 ## [0.8.2] - 2026-12-23
 
 The web app of this release is `scylla-web` 0.8.2. The server and the runner have the same code as
