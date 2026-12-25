@@ -123,6 +123,18 @@ pub(super) async fn is_recent(
     Ok(recent)
 }
 
+/// Waits for the other requests to the same email, then keeps the email until the end of the
+/// transaction.
+pub(super) async fn lock_email(tx: &mut Tx<'_>, email: &str) -> Result<(), Error> {
+    sqlx::query_scalar!(
+        r#"SELECT true AS "locked!" FROM pg_advisory_xact_lock(hashtextextended($1, 0))"#,
+        email,
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// Returns `true` if an email got a token of this purpose less than `COOLDOWN` ago, for any
 /// user. It waits for the other requests to the same email first, until the end of the
 /// transaction.
@@ -131,15 +143,7 @@ pub(super) async fn is_recent_to(
     purpose: Purpose,
     email: &str,
 ) -> Result<bool, Error> {
-    // Wait for the other requests to the same email.
-    sqlx::query_scalar!(
-        r#"SELECT true AS "locked!" FROM pg_advisory_xact_lock(hashtextextended($1, 0))"#,
-        email,
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-
-    // Look for a recent token to the email.
+    lock_email(tx, email).await?;
     let recent = sqlx::query_scalar!(
         r#"SELECT EXISTS (
                SELECT 1 FROM one_time_tokens

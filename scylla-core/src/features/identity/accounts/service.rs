@@ -118,7 +118,7 @@ pub(crate) async fn insert_user(
 /// request must accept their current version, and the new user keeps the acceptance. The new user
 /// also keeps the origin of the request. A known email gets the same answer, and its owner gets a
 /// mail: a new link when its account waits for the check of its email. The known account does not
-/// change.
+/// change. The sign-ups of one email run one after the other.
 pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), Error> {
     // Find the invitation, then check the sign-up mode and the acceptance of the terms.
     let invitation = match &input.invitation {
@@ -147,6 +147,7 @@ pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), E
         password: None,
     };
     let mut tx = ctx.pool.begin().await?;
+    one_time::lock_email(&mut tx, new.email.as_str()).await?;
     if let Some(known) = store::account_of_email(&mut tx, &new.email).await? {
         tx.commit().await?;
         if known.status == UserStatus::Pending {

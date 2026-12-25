@@ -80,6 +80,23 @@ async fn sign_up_with_a_known_email_sends_a_mail(pool: PgPool) {
     assert!(app.sign_in(email, PASSWORD).await.is_ok());
 }
 
+/// Two sign-ups at the same time with one email get the same answer, and make one account.
+#[sqlx::test(migrations = false)]
+async fn sign_up_accepts_two_calls_at_the_same_time(pool: PgPool) {
+    // given
+    let app = app_in(pool, SignUpMode::Open).await;
+
+    // when
+    let (one, two) = tokio::join!(
+        app.sign_up("twin@example.com", PASSWORD, ""),
+        app.sign_up("twin@example.com", PASSWORD, ""),
+    );
+
+    // then
+    assert!(one.is_ok() && two.is_ok(), "{one:?} {two:?}");
+    assert_eq!(app.mails.to("twin@example.com").await.len(), 1);
+}
+
 /// The default mode needs an invitation, and the closed mode refuses each sign-up.
 #[sqlx::test(migrations = false)]
 async fn sign_up_follows_the_mode(pool: PgPool) {
