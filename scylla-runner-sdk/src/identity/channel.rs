@@ -15,8 +15,7 @@ use tonic::Status;
 use crate::runner::RunnerError;
 
 /// The longest wait for a connection, and for the answer to a join, to an exchange of a token and
-/// to an opening of the stream. It is shorter than the 30 seconds after which the supervisor sees
-/// a stable stream: a blocked opening then makes the wait before the next connection grow.
+/// to an opening of the stream (decision 120). Keep it shorter than `STABLE` of the supervisor.
 const ANSWER_LIMIT: Duration = Duration::from_secs(20);
 
 /// The channel to the server. An answer with an HTTP error and no gRPC status comes from a proxy:
