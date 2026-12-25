@@ -5,7 +5,7 @@
 //! and their CI identities, the personal tokens and their switches, the streams of the runners, the
 //! samples of their machines and their install scripts, the state of a user, the export of its
 //! data, its acceptances of the terms with their proof after a deletion, the origin of its sign-up,
-//! and the hooks of a user.
+//! the hook after a sign-up, and the hooks of a user.
 
 pub(crate) mod accounts;
 mod admins;
@@ -44,6 +44,7 @@ mod sign_in_errors;
 mod sign_in_link;
 mod sign_in_link_refusals;
 mod sign_in_mails;
+mod sign_up_hook;
 mod sign_up_source;
 mod terms;
 mod terms_proof;

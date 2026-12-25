@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 const MAX_KEYS: usize = 10_000;
 
 /// The requests of each key in the current window.
-pub(crate) struct Rates<K> {
+pub struct Rates<K> {
     /// The most requests of one key in one window.
     rate: u32,
     /// The length of a window.
@@ -21,7 +21,7 @@ pub(crate) struct Rates<K> {
 
 impl<K: Eq + Hash> Rates<K> {
     /// Makes a limit of `rate` requests of one key in each `window`.
-    pub(crate) fn new(rate: u32, window: Duration) -> Self {
+    pub fn new(rate: u32, window: Duration) -> Self {
         Self {
             rate,
             window,
@@ -30,7 +30,7 @@ impl<K: Eq + Hash> Rates<K> {
     }
 
     /// Counts a request of a key, and returns `false` over the limit of the window.
-    pub(crate) fn allow(&self, key: K) -> bool {
+    pub fn allow(&self, key: K) -> bool {
         let mut counts = self.counts.lock().unwrap_or_else(PoisonError::into_inner);
         let now = Instant::now();
         if counts.len() > MAX_KEYS {

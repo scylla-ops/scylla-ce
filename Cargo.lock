@@ -3595,6 +3595,7 @@ name = "scylla-extension"
 version = "0.8.4"
 dependencies = [
  "async-trait",
+ "axum",
  "rust-embed",
  "scylla-domain",
  "serde_json",

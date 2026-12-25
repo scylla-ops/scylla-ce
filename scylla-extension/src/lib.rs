@@ -1,5 +1,5 @@
-//! The contract between the core and the editions: plugins, hooks, background tasks and the
-//! access gate.
+//! The contract between the core and the editions: plugins, hooks, HTTP routes, background tasks
+//! and the access gate.
 
 mod context;
 mod edition;
@@ -7,6 +7,7 @@ mod error;
 mod gate;
 mod grants;
 mod hooks;
+mod http;
 mod mail;
 mod notification_events;
 mod notifications;
@@ -17,14 +18,18 @@ mod tasks;
 #[cfg(test)]
 mod tests;
 mod tx;
+mod user_hooks;
 
 pub use async_trait::async_trait;
-pub use context::{CreateContext, DeleteContext, ExportPart, UserContext};
+pub use context::{CreateContext, DeleteContext, ExportPart, SignUpContext, UserContext};
 pub use edition::{Edition, EditionBuilder, Plugin, WebFiles};
 pub use error::{HookError, Rejection};
 pub use gate::{AccessError, Gate, ObjectRole, RoleHolder, RolePage};
 pub use grants::{AccessRoutes, FindWorkspace, Grantable, Grants, WorkspaceFuture};
-pub use hooks::{AfterDelete, AfterDeleteUser, BeforeCreate, BeforeDelete, ExportUser, Hooks};
+pub use hooks::{
+    AfterDelete, AfterDeleteUser, AfterSignUp, BeforeCreate, BeforeDelete, ExportUser, Hooks,
+};
+pub use http::ClientIp;
 pub use mail::{Mail, MailError, MailImage, MailReceipt, Mailer};
 pub use notification_events::{
     Audience, AudienceContext, Event, EventRow, NotificationError, Notifier, Params, Recipient,

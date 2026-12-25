@@ -6,7 +6,7 @@ use scylla_proto::accounts::v1::account_service_client::AccountServiceClient;
 use scylla_proto::auth::v1::token_service_client::TokenServiceClient;
 use scylla_proto::auth::v1::{RefreshRequest, RefreshResponse, SignOutRequest};
 use tonic::transport::Channel;
-use tonic::Status;
+use tonic::{Request, Status};
 
 use crate::TestApp;
 
@@ -66,6 +66,29 @@ impl TestApp {
             accepted_terms_version: None,
             sign_up_source: source.map(str::to_owned),
         };
+        self.accounts().sign_up(request).await?;
+        Ok(())
+    }
+
+    /// Calls `SignUp` with these headers, for example the cookies of a browser, and no invitation.
+    pub async fn sign_up_with_headers(
+        &self,
+        email: &str,
+        password: &str,
+        headers: &[(&'static str, &str)],
+    ) -> Result<(), Status> {
+        let mut request = Request::new(pb::SignUpRequest {
+            email: email.to_owned(),
+            password: password.to_owned(),
+            display_name: "New User".to_owned(),
+            invitation_token: String::new(),
+            accepted_terms_version: None,
+            sign_up_source: None,
+        });
+        for (name, value) in headers {
+            let value = value.parse().expect("a header value");
+            request.metadata_mut().append(*name, value);
+        }
         self.accounts().sign_up(request).await?;
         Ok(())
     }

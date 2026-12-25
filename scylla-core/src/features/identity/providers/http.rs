@@ -132,7 +132,7 @@ async fn callback(
     let signed_in = signed_in(&providers, &headers).await;
     let client = Client::of_http(&headers, &extensions, settings.trust_forwarded);
     match providers
-        .finish(&slug, &code, &flow, signed_in, &client)
+        .finish(&slug, &code, &flow, signed_in, &client, &headers)
         .await
     {
         Ok(Outcome::SignedIn(opened)) => {

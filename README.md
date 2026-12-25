@@ -363,6 +363,8 @@ The tests use `spicedb serve-testing` on port 55052: each test gets an empty Spi
 | Sessions: rotation and reuse, sign-out, list and revoke, a disabled user, the cookie and its origin, the IP address with and without a trusted proxy | `scylla-ce/tests/api/identity/sessions.rs` |
 | Identity providers: browser sign-in with OIDC and GitHub, return address, no automatic link, same browser, invitations; `ExchangeIdToken` | `scylla-ce/tests/api/identity/sign_in.rs`, `sign_in_errors.rs`, `sign_in_link.rs`, `sign_in_link_refusals.rs`, `sign_in_mails.rs`, `oidc.rs` |
 | The origin of a sign-up: with a password, with a provider and with an invitation, a bad or repeated name, 64 and 65 characters, no change by a second sign-up, a later sign-in or a link; the query of the sign-ups by origin | `scylla-ce/tests/api/identity/sign_up_source.rs`, `provider_sign_up_source.rs`, `scylla-domain/src/identity/sign_up_source.rs` |
+| The hook after a sign-up: the new user and the cookies with a password and with a provider, no call for a known email, a later sign-in or a link, a failed hook keeps the account | `scylla-ce/tests/api/identity/sign_up_hook.rs`, `scylla-extension/src/context.rs` |
+| The HTTP routes of an edition: the IP address of the client, no address in the log | `scylla-ce/tests/api/platform/edition_routes.rs` |
 | Invitations: the role of the link, admins only, the email of the invitation, sign-up with a link | `scylla-ce/tests/api/tenancy/invitations.rs` |
 | Open invitations: the list, the revoke, the resend and its cooldown, one open invitation for each email | `scylla-ce/tests/api/tenancy/open_invitations.rs` |
 | An acceptance at the same time as a revoke or a resend | `scylla-ce/tests/api/tenancy/invitation_races.rs` |

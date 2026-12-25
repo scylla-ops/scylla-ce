@@ -39,6 +39,7 @@ impl AccountService for AccountsGrpc {
         &self,
         request: Request<pb::SignUpRequest>,
     ) -> Result<Response<pb::SignUpResponse>, Status> {
+        let headers = request.metadata().clone().into_headers();
         let request = request.into_inner();
         let input = SignUp {
             email: parse::field(request.email, "email")?,
@@ -49,6 +50,7 @@ impl AccountService for AccountsGrpc {
             source: request
                 .sign_up_source
                 .and_then(|name| SignUpSource::from_name(&name)),
+            headers,
         };
         service::sign_up(&self.ctx, input).await?;
         Ok(Response::new(pb::SignUpResponse {}))
