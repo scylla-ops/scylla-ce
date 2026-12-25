@@ -7,6 +7,12 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-25
+
+The web app of this release is `scylla-web` 0.8.3. The server has one new migration, which adds two
+columns. The upgrade from 0.8.2 keeps the data, and the runners of 0.8.2, 0.8.1, 0.8.0 and 0.7.7
+keep working.
+
 ### Added
 
 - A new account keeps the origin of its sign-up: the name of the link of the public site that brought
@@ -558,7 +564,8 @@ place: read the **Breaking** entries of Changed before you move from 0.6.
   each released migration, and a test fails when a released migration changes or goes, or when a
   migration has a CR. The SpiceDB schema also only grows.
 
-[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.3...HEAD
+[0.8.3]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/scylla-ops/scylla-ce/compare/v0.7.7...v0.8.0
