@@ -95,6 +95,11 @@ pub(super) async fn set_status(
         keep_an_admin(&mut tx, user).await?;
         sessions::revoke_all(&mut tx, user, None).await?;
     }
+
+    // Give a user that waits for its check its personal workspace, then set the state.
+    if status == UserStatus::Active {
+        accounts::give_at_first_proof(&mut tx, user).await?;
+    }
     accounts::set_status(&mut tx, user, status).await?;
     let changed = accounts::find_user(&mut tx, user).await?;
     tx.commit().await?;

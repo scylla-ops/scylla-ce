@@ -2,6 +2,7 @@
 //! gets the role.
 
 use scylla_domain::identity::actors::ActorId;
+use scylla_testkit::text;
 use sqlx::PgPool;
 use tonic::Code;
 
@@ -94,7 +95,8 @@ async fn accept_invitation_needs_the_email_of_the_invitation(pool: PgPool) {
 }
 
 /// In the mode `invite_only`, the link of an invitation makes an active user that works in the
-/// workspace. A sign-up with the link of another email is refused.
+/// workspace, and that owns its personal workspace. A sign-up with the link of another email is
+/// refused.
 #[sqlx::test(migrations = false)]
 async fn sign_up_with_an_invitation(pool: PgPool) {
     // given
@@ -118,4 +120,10 @@ async fn sign_up_with_an_invitation(pool: PgPool) {
     let henry = ActorId::parse(&me.id.unwrap().value).unwrap();
     let created = app.create_project_in(henry, workspace, "henry").await;
     assert!(created.is_ok(), "{created:?}");
+    let personal = app.get_workspace_by_slug(henry, "new-user").await.unwrap();
+    assert_eq!(personal.name, "Personal");
+    assert_eq!(
+        text(&personal.id),
+        app.workspace_of(henry).await.to_string()
+    );
 }

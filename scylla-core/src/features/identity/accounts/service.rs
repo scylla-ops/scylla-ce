@@ -7,8 +7,6 @@ use scylla_domain::identity::users::{
     Email, Handle, NewUser, Password, SessionId, UserStatus, KIND,
 };
 use scylla_domain::tenancy::invitations::Invitation;
-use scylla_domain::tenancy::slugs::Slug;
-use scylla_domain::tenancy::workspaces::{NewSlug, NewWorkspace};
 use scylla_domain::Name;
 use scylla_extension::{Rejection, SignUpContext, Tx};
 use sqlx::PgPool;
@@ -16,16 +14,12 @@ use tonic::codegen::http::HeaderMap;
 
 use super::credentials::verify_password;
 use super::one_time::{self, Purpose};
-use super::{mails, password, store, verification, AccountContext};
+use super::{mails, password, personal, store, verification, AccountContext};
 use crate::features::identity::sessions::{self, Client, Opened};
 use crate::features::identity::{actors, admins, terms};
 use crate::features::tenancy::invitations::{self, Pick};
-use crate::features::tenancy::workspaces;
 use crate::infra::logs::{mask_email, mask_identifier};
 use crate::{Error, SignUpMode};
-
-/// The name of the workspace that a new user gets.
-pub const PERSONAL: &str = "Personal";
 
 /// The input of a sign-up with a password.
 pub(super) struct SignUp {
@@ -45,8 +39,9 @@ pub(super) struct SignUp {
     pub(super) headers: HeaderMap,
 }
 
-/// Creates a user, with its email, its handle, its password and its personal workspace. A known
-/// email gives `FAILED_PRECONDITION` with `EMAIL_IN_USE`, a known handle `HANDLE_IN_USE`.
+/// Creates a user, with its email, its handle, its password and, if the email is verified, its
+/// personal workspace. A known email gives `FAILED_PRECONDITION` with `EMAIL_IN_USE`, a known handle
+/// `HANDLE_IN_USE`.
 pub async fn create_user(pool: &PgPool, new: NewUser) -> Result<Actor, Error> {
     create(pool, new, false).await
 }
@@ -79,7 +74,9 @@ pub(crate) fn created(user: ActorId, email: &Email, admin: bool) {
     tracing::info!(event = "account.created", %user, email, admin = admin.then_some(true));
 }
 
-/// Inserts a user and its parts in the transaction of the caller, with the hash of its password.
+/// Inserts a user and its parts in the transaction of the caller, with the hash of its password. A
+/// user with a verified email gets its personal workspace. Another user gets it with the first proof
+/// of its email.
 pub(crate) async fn insert_user(
     tx: &mut Tx<'_>,
     new: &NewUser,
@@ -103,21 +100,16 @@ pub(crate) async fn insert_user(
     if let Some(hash) = hash {
         store::set_password(tx, actor.id, hash).await?;
     }
+
+    // Give a user with a verified email its invitations and its personal workspace.
     if new.email_verified {
         invitations::announce_open(tx, actor.id, new.email.as_str()).await?;
+        let source = new
+            .handle
+            .as_ref()
+            .map_or(new.display_name.as_str(), Handle::as_str);
+        personal::insert(tx, actor.id, source).await?;
     }
-
-    // Give the user its personal workspace, with a slug from its handle or its name.
-    let source = new
-        .handle
-        .as_ref()
-        .map_or(new.display_name.as_str(), Handle::as_str);
-    let personal = NewWorkspace {
-        creator: actor.id,
-        name: Name::parse(PERSONAL.to_owned()).expect("a valid name"),
-        slug: NewSlug::Derived(Slug::derive(source)),
-    };
-    workspaces::insert(tx, &personal).await?;
     Ok(actor)
 }
 
@@ -193,12 +185,14 @@ pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), E
     Ok(())
 }
 
-/// Verifies an email with the token of its link, and activates its user. Returns the email.
+/// Verifies an email with the token of its link, activates its user, and gives the user its personal
+/// workspace at the first proof. Returns the email.
 pub(super) async fn verify_email(ctx: &AccountContext, token: &str) -> Result<String, Error> {
     let mut tx = ctx.pool.begin().await?;
     let redeemed = one_time::redeem(&mut tx, Purpose::VerifyEmail, token, None)
         .await?
         .ok_or_else(|| Error::invalid("token", "is not a valid link"))?;
+    personal::give_at_first_proof(&mut tx, redeemed.user).await?;
     store::verify_email(&mut tx, redeemed.user, &redeemed.email).await?;
     invitations::announce_open(&mut tx, redeemed.user, &redeemed.email).await?;
     tx.commit().await?;
