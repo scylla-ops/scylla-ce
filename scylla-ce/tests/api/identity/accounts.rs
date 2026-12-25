@@ -32,7 +32,7 @@ pub(crate) fn assert_refused<T: std::fmt::Debug>(result: Result<T, Status>, reas
 }
 
 /// A sign-up makes a pending user that cannot sign in. The link of the mail activates it, one
-/// time only.
+/// time only, and the answer gives the email that the link went to.
 #[sqlx::test(migrations = false)]
 async fn sign_up_needs_the_link_of_the_mail(pool: PgPool) {
     // given
@@ -49,7 +49,7 @@ async fn sign_up_needs_the_link_of_the_mail(pool: PgPool) {
 
     // then
     assert_refused(before, "EMAIL_NOT_VERIFIED");
-    assert!(verified.is_ok(), "{verified:?}");
+    assert_eq!(verified.unwrap().email, email);
     assert_invalid_field(&again.unwrap_err(), "token");
     let me = app.get_me(&after.token.unwrap().value).await.unwrap();
     assert_eq!((me.email.as_str(), me.status.as_str()), (email, "active"));
@@ -197,8 +197,8 @@ async fn sign_in_stays_locked_after_many_failures(pool: PgPool) {
     assert_code(after_many, Code::Unauthenticated);
 }
 
-/// The link of a reset sets a new password and closes each session. An unknown email gets the
-/// same answer and no mail.
+/// The link of a reset sets a new password and closes each session, and the answer gives the email
+/// that the link went to. An unknown email gets the same answer and no mail.
 #[sqlx::test(migrations = false)]
 async fn reset_password_closes_the_sessions(pool: PgPool) {
     // given
@@ -212,9 +212,10 @@ async fn reset_password_closes_the_sessions(pool: PgPool) {
     let unknown = app.request_reset("nobody@example.com").await;
     app.mails.wait(email, 1).await;
     let token = app.mails.token(email, "reset-password").await;
-    app.reset_password(&token, NEW_PASSWORD).await.unwrap();
+    let reset = app.reset_password(&token, NEW_PASSWORD).await.unwrap();
 
     // then
+    assert_eq!(reset.email, email);
     assert!(unknown.is_ok() && app.mails.to("nobody@example.com").await.is_empty());
     assert_code(
         app.refresh(&session.refresh_token).await,

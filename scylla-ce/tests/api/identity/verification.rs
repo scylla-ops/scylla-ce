@@ -8,7 +8,7 @@ use scylla_testkit::TestApp;
 use sqlx::PgPool;
 use tonic::Code;
 
-use crate::identity::accounts::{app_in, PASSWORD};
+use crate::identity::accounts::{app_in, assert_refused, PASSWORD};
 use crate::identity::mails::{end_cooldown, SETTLE};
 use crate::{app, assert_code, assert_invalid_field};
 
@@ -82,6 +82,27 @@ async fn resend_verification_email_sends_a_link_to_a_pending_account_only(pool: 
     assert!(app.mails.to(active).await.is_empty() && app.mails.to(unknown).await.is_empty());
     assert!(verified.is_ok(), "{verified:?}");
     assert!(app.sign_in(pending, PASSWORD).await.is_ok());
+}
+
+/// An expired link is refused, and the account still waits for its check.
+#[sqlx::test(migrations = false)]
+async fn verify_email_refuses_an_expired_link(pool: PgPool) {
+    // given
+    let app = app_in(pool, SignUpMode::Open).await;
+    let email = "eve@example.com";
+    app.sign_up(email, PASSWORD, "").await.unwrap();
+    let token = app.mails.token(email, "verify-email").await;
+    sqlx::query("UPDATE one_time_tokens SET expires_at = now() - interval '1 minute'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+
+    // when
+    let expired = app.verify_email(&token).await;
+
+    // then
+    assert_invalid_field(&expired.unwrap_err(), "token");
+    assert_refused(app.sign_in(email, PASSWORD).await, "EMAIL_NOT_VERIFIED");
 }
 
 /// The server sends at most one link each minute for one account.
