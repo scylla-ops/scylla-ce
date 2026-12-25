@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.external_id FROM vcs_connections c\n         WHERE c.workspace_id = $1 AND c.provider = 'github' AND c.auth_kind = 'app_installation'\n           AND c.app_id IS NOT DISTINCT FROM $2 AND c.admin_person_id IS NOT NULL\n           AND NOT EXISTS (SELECT 1 FROM repository_links l\n                           JOIN vcs_repository_grants g\n                             ON g.connection_id = l.connection_id AND g.external_id = l.external_id\n                           WHERE l.connection_id = c.id AND g.lost_at IS NOT NULL)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vcs_connections",
+            "name": "external_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2a2078dbe761c7a109a94869c98f0b531f7beea2f150f3bbba47f3cedd54a043"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vcs_repository_grants AS g (connection_id, external_id, person_id,\n                                                 person_login)\n         SELECT $1, given.external_id, $3, $4\n         FROM (SELECT DISTINCT unnest($2::text[]) AS external_id) given\n         ON CONFLICT (connection_id, external_id) DO UPDATE SET\n             person_id = EXCLUDED.person_id, person_login = EXCLUDED.person_login,\n             checked_at = now(), lost_at = NULL\n         WHERE g.lost_at IS NOT NULL OR g.person_id = EXCLUDED.person_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "621a782c98ca7ed6ee40a94fb385f5186f413fbafc82f788a46a270e900ea172"
+}

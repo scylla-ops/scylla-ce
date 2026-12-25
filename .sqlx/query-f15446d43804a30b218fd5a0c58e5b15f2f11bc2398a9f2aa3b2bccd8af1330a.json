@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE vcs_connections\n         SET all_repositories = $3,\n             repository_count = GREATEST(repository_count + $4 - $5, 0), updated_at = now()\n         WHERE provider = 'github' AND external_id = $1 AND app_id IS NOT DISTINCT FROM $2\n         RETURNING id, workspace_id, provider, account, token_expires_at",
+  "query": "UPDATE vcs_connections\n         SET all_repositories = CASE WHEN admin_person_id IS NULL THEN all_repositories\n                                     ELSE $3 END,\n             repository_count = CASE WHEN admin_person_id IS NULL THEN repository_count\n                                     ELSE GREATEST(repository_count + $4 - $5, 0) END,\n             updated_at = now()\n         WHERE provider = 'github' AND external_id = $1 AND app_id IS NOT DISTINCT FROM $2\n         RETURNING id, workspace_id, provider, account, token_expires_at",
   "describe": {
     "columns": [
       {
@@ -76,5 +76,5 @@
       true
     ]
   },
-  "hash": "ae95183bee24fad2db2a3b592da538f48b480db0ded67584674dceed2c53b108"
+  "hash": "f15446d43804a30b218fd5a0c58e5b15f2f11bc2398a9f2aa3b2bccd8af1330a"
 }

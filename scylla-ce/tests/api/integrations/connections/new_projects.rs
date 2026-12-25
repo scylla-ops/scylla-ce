@@ -41,6 +41,7 @@ async fn list_connection_repositories_of_a_workspace_for_a_new_project(pool: PgP
     let foreign = app
         .insert_github_connection(theirs, stranger, 8, "other")
         .await;
+    app.set_connection_admin(&connection).await;
     let repositories = [(1, "acme/api", false), (2, "acme/web", true)];
     fake.answer_github_install(7, "acme", permissions(), &repositories);
     let list = |actor, connection| {

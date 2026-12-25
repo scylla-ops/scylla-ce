@@ -204,7 +204,7 @@ async fn complete_github_install_refreshes_the_connection(pool: PgPool) {
     fake.answer_github_install(7, "acme", permissions(), &[(1, "acme/api", false)]);
     let suspended = json!({
         "id": 7,
-        "account": { "login": "acme-renamed", "avatar_url": null, "type": "Organization" },
+        "account": { "id": 1007, "login": "acme-renamed", "avatar_url": null, "type": "Organization" },
         "repository_selection": "all",
         "permissions": permissions(),
         "suspended_at": "2026-11-01T10:00:00Z",

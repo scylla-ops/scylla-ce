@@ -123,6 +123,16 @@ impl FakeProvider {
         }
     }
 
+    /// Replaces the answers of a method and a path with one answer.
+    pub fn replace(&self, method: &str, path: &str, status: u16, body: Value) {
+        let mut fake = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let method = method.to_uppercase();
+        fake.routes
+            .retain(|(known, route, _)| *known != method || route != path);
+        drop(fake);
+        self.respond(&method, path, status, body, &[]);
+    }
+
     /// Returns each request, in order.
     pub fn requests(&self) -> Vec<Recorded> {
         let fake = self.state.lock().unwrap_or_else(PoisonError::into_inner);

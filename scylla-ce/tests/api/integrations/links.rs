@@ -9,6 +9,7 @@ mod gitlab;
 mod lists;
 mod live;
 mod refs;
+mod scope;
 
 use scylla_core::api::ServeOptions;
 use scylla_domain::identity::actors::ActorId;
@@ -42,15 +43,17 @@ async fn app_with_fake(pool: PgPool) -> (TestApp, FakeProvider) {
 }
 
 /// Makes a project and a connection of the provider (`github` or `gitlab`) in the workspace of a
-/// new owner.
+/// new owner. The GitHub connection has an administrator of its account.
 async fn project(app: &TestApp, provider: &str) -> Project {
     let owner = app.user().await;
     let workspace = app.workspace_of(owner).await;
     let project = app.create_project(owner, "API").await.unwrap();
     let connection = match provider {
         "github" => {
-            app.insert_github_connection(workspace, owner, 42, "octo")
-                .await
+            let connection = app.insert_github_connection(workspace, owner, 42, "octo");
+            let connection = connection.await;
+            app.set_connection_admin(&connection).await;
+            connection
         }
         _ => {
             app.insert_gitlab_connection(workspace, owner, "scylla-bot", GITLAB_TOKEN)

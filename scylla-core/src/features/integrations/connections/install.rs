@@ -12,6 +12,7 @@ use time::{Duration, OffsetDateTime};
 use super::calls::github;
 use super::checks;
 use super::credentials::{self, AppSource};
+use super::person::{self, Proof};
 use super::redirects;
 use super::store::{self, states, Counted, Installation};
 use crate::features::activity;
@@ -113,8 +114,8 @@ pub(super) async fn complete(
     connect(ctx, workspace, caller, installation, &redirect.code).await
 }
 
-/// Checks that the user of a code sees an installation on GitHub, reads the installation, and
-/// makes or refreshes its connection in a workspace.
+/// Checks that the user of a code sees an installation on GitHub, reads the installation and what
+/// the user can access, and makes or refreshes its connection in a workspace.
 pub(super) async fn connect(
     ctx: &IntegrationContext,
     workspace: WorkspaceId,
@@ -131,24 +132,27 @@ pub(super) async fn connect(
         return Err(not_visible());
     }
 
-    // Read the installation, and keep its connection.
-    let values = read(ctx, &source, installation).await?;
+    // Read the installation and the person, and keep the connection.
+    let values = read(ctx, &source, &user, installation).await?;
     keep(ctx, workspace, caller, &source, installation, values).await
 }
 
-/// What GitHub tells about an installation.
+/// What GitHub tells about an installation and about the person who connects it.
 struct Read {
     /// The installation.
     found: github::Installation,
     /// The number of its repositories.
     repositories: u32,
+    /// The person, and what they can access.
+    proof: Proof,
 }
 
-/// Reads an installation and the number of its repositories. A suspended installation gives no
-/// token, so it has no count.
+/// Reads an installation, the number of its repositories, and the person of a user token. A
+/// suspended installation gives no token, so it has no count.
 async fn read(
     ctx: &IntegrationContext,
     source: &AppSource,
+    user: &Hidden,
     installation: u64,
 ) -> Result<Read, Error> {
     let found = github::installation(&ctx.clients, &source.app, installation)
@@ -163,9 +167,11 @@ async fn read(
             .await
             .map_err(failed)?,
     };
+    let proof = person::read(ctx, user, installation, &found).await?;
     Ok(Read {
         found,
         repositories,
+        proof,
     })
 }
 
@@ -202,13 +208,17 @@ async fn keep(
         created_by: caller,
     };
 
-    // Take over the stopped connection of the account, or write a connection, and read it back.
+    // Take over the stopped connection of the account, or write one, with the person.
     let mut tx = ctx.pool.begin().await?;
     let taken = store::take_over(&mut tx, &values).await?;
     let (id, new) = match &taken {
         Some((id, _)) => (*id, false),
         None => store::upsert_installation(&mut tx, VcsConnectionId::generate(), &values).await?,
     };
+    if taken.is_some() {
+        person::take_over(&mut tx, id, &read.proof).await?;
+    }
+    person::record(&mut tx, id, &read.proof).await?;
     let counted = store::find(&mut tx, id).await?;
     if new || taken.is_some() {
         let names = (VcsProvider::GitHub.as_str(), found.account.login.as_str());

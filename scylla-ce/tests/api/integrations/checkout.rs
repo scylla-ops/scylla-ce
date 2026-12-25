@@ -6,6 +6,8 @@ mod dispatch;
 mod events;
 mod gitlab;
 mod live;
+mod loss;
+mod scope;
 mod settings;
 
 use std::time::Duration;

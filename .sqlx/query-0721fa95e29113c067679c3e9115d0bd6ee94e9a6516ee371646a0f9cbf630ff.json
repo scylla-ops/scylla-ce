@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vcs_repository_grants SET lost_at = now()\n         WHERE connection_id = $1 AND person_id = $2 AND lost_at IS NULL\n           AND external_id <> ALL($3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0721fa95e29113c067679c3e9115d0bd6ee94e9a6516ee371646a0f9cbf630ff"
+}
