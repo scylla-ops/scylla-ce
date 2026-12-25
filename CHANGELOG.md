@@ -7,8 +7,13 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
-The server has one new migration, which adds two columns. No new setting. The server of 0.8.5 runs on
-the new schema.
+## [0.8.6] - 2026-12-25
+
+The sign-in and the sign-up follow one rule: an account route never tells if an email exists. Each
+linked repository of GitHub follows the access of one person. The web app of this release is
+`scylla-web` 0.8.6, and the runner has the same code as 0.8.5. The server has one new migration,
+which adds two columns, and no new setting. The upgrade from 0.8.5 keeps the data, and the runners
+of 0.8.0 to 0.8.5 and of 0.7.7 keep working. The server of 0.8.5 runs on the new schema.
 
 **Upgrade.** The owners and the admins of a workspace can get a notice about a GitHub account. Then a
 person who can access its linked repositories on GitHub connects this account again, before the day of
@@ -655,7 +660,8 @@ place: read the **Breaking** entries of Changed before you move from 0.6.
   each released migration, and a test fails when a released migration changes or goes, or when a
   migration has a CR. The SpiceDB schema also only grows.
 
-[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.5...HEAD
+[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.6...HEAD
+[0.8.6]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.2...v0.8.3
