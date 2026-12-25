@@ -126,13 +126,13 @@ async fn give_links(
         return Err(error);
     }
 
-    // Do the work of each link.
+    // Do the work of each link that is still there: a link can end during the work of another one.
     let mut first = Ok(());
     for linked in &links {
-        let done = match incoming {
-            Incoming::Git(event) => git(ctx, linked, event).await,
-            Incoming::Rerun(request) => rerun::handle(ctx, linked, request).await,
-            Incoming::Installation(_) | Incoming::Ignored => Ok(()),
+        let done = match check::still_linked(ctx, &linked.link).await {
+            Ok(Some(now)) => work(ctx, &now, incoming).await,
+            Ok(None) => Ok(()),
+            Err(error) => Err(error),
         };
         if let Err(error) = &done {
             log(linked, error);
@@ -140,6 +140,15 @@ async fn give_links(
         first = first.and(done);
     }
     first
+}
+
+/// Does the work of an event for one link.
+async fn work(ctx: &IntegrationContext, linked: &Linked, incoming: &Incoming) -> Result<(), Error> {
+    match incoming {
+        Incoming::Git(event) => git(ctx, linked, event).await,
+        Incoming::Rerun(request) => rerun::handle(ctx, linked, request).await,
+        Incoming::Installation(_) | Incoming::Ignored => Ok(()),
+    }
 }
 
 /// Gives a Git event to a link: it keeps the head, so a poll does not find it again, then it starts

@@ -186,6 +186,32 @@ async fn a_polled_head_runs_after_the_event_that_waits(pool: PgPool) {
     assert_eq!(in_work, ["d-1".to_owned(), polled]);
 }
 
+/// A push waits for the event before it, and the project loses its link in this time. The push starts
+/// no run.
+#[sqlx::test(migrations = false)]
+async fn an_event_that_waits_starts_no_run_after_the_end_of_the_link(pool: PgPool) {
+    // given
+    let setup = setup(pool).await;
+    let (app, linked) = (&setup.app, &setup.linked);
+    let push = |sha: &str| github_push("refs/heads/main", sha, "Fix the build");
+    post_github(app, "push", "d-1", &push(SHA)).await;
+    setup.wait_for_the_check().await;
+    post_github(app, "push", "d-2", &push(OTHER_SHA)).await;
+    wait_for_requests(&setup.fake, "GET", PERMISSION, 3).await;
+    setup.push_to_the_other("d-3").await;
+
+    // when
+    let unlinked = app.unlink_repository(linked.owner, &linked.project).await;
+    setup.gate.notify_one();
+    app.wait_for_delivery("d-1").await;
+    app.wait_for_delivery("d-2").await;
+
+    // then
+    unlinked.unwrap();
+    let jobs = jobs_of(app, linked, &setup.pipeline).await;
+    assert!(jobs.is_empty(), "{jobs:?}");
+}
+
 /// An event that waits for GitHub does not delay another repository of the same connection.
 #[sqlx::test(migrations = false)]
 async fn an_event_that_waits_does_not_delay_another_repository(pool: PgPool) {

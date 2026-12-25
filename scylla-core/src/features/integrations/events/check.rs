@@ -1,6 +1,7 @@
 //! The check of the access of the person who gives a repository, before an event of this repository.
 //! A provider sends an event one time, so the check tries again when GitHub does not answer.
 
+use scylla_domain::integrations::connections::ConnectionState;
 use scylla_domain::integrations::links::RepositoryLink;
 use time::OffsetDateTime;
 use tokio::time::{sleep_until, timeout_at, Duration, Instant};
@@ -8,6 +9,7 @@ use tokio::time::{sleep_until, timeout_at, Duration, Instant};
 use crate::features::integrations::connections::credentials;
 use crate::features::integrations::connections::scope::{self, Age};
 use crate::features::integrations::connections::store::installations::REPOSITORY_NOT_VISIBLE;
+use crate::features::integrations::links::store::{self as links, Linked};
 use crate::features::integrations::IntegrationContext;
 use crate::Error;
 
@@ -37,6 +39,22 @@ pub(super) async fn access(ctx: &IntegrationContext, link: &RepositoryLink) -> R
         }
     }
     last
+}
+
+/// Reads a link again after the wait of its event. Returns `None` when it is no longer active on the
+/// same connection and the same repository.
+pub(super) async fn still_linked(
+    ctx: &IntegrationContext,
+    before: &RepositoryLink,
+) -> Result<Option<Linked>, Error> {
+    let mut tx = ctx.pool.begin().await?;
+    let now = links::find(&mut tx, before.project_id).await?;
+    tx.commit().await?;
+    Ok(now.filter(|Linked { link, .. }| {
+        link.state == ConnectionState::Active
+            && link.connection_id == before.connection_id
+            && link.external_id == before.external_id
+    }))
 }
 
 /// Returns the time of the next try after a failed check: after `wait`, and never before the end of

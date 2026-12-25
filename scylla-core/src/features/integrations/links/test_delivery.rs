@@ -17,7 +17,7 @@ use time::OffsetDateTime;
 use super::calls::github;
 use super::service;
 use super::store::Linked;
-use crate::features::integrations::connections::credentials;
+use crate::features::integrations::connections::{credentials, store as connections};
 use crate::features::integrations::polling::{self, store as polls};
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::{Auth, ProviderError};
@@ -201,6 +201,7 @@ async fn no_webhook(
     let project = linked.link.project_id;
     let reason = polling::APP_HAS_NO_WEBHOOK;
     let mut tx = ctx.pool.begin().await?;
+    connections::lock(&mut tx, connection.id).await?;
     let moved = polls::links::to_polling_for(&mut tx, project, reason).await?;
     polls::links::connection_to_polling(&mut tx, connection.id).await?;
     tx.commit().await?;

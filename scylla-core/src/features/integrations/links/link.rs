@@ -12,7 +12,7 @@ use super::calls::{github, gitlab};
 use super::service;
 use super::store::{self, Linked, NewLink, Repository};
 use crate::features::integrations::connections::scope::{self, not_visible};
-use crate::features::integrations::connections::{checks, credentials};
+use crate::features::integrations::connections::{checks, credentials, store as connections};
 use crate::features::integrations::polling::{self, store as polls};
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::{gitlab_signing_token, Hidden, ProviderError};
@@ -126,6 +126,7 @@ async fn save(
     person: Option<&GitHubPerson>,
 ) -> Result<Option<Linked>, Error> {
     let mut tx = ctx.pool.begin().await?;
+    connections::lock(&mut tx, new.connection).await?;
     if !store::insert(&mut tx, new).await? {
         return Ok(None);
     }

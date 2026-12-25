@@ -74,12 +74,19 @@ pub(super) async fn poll(ctx: &IntegrationContext, project: ProjectId) -> Result
         Err(Failure::Provider(error)) => return delay(ctx, project, error).await,
     };
 
-    // Keep the heads, then give each new head to the path of a webhook.
+    // Keep the heads, then give each new head to the path of a webhook. The next poll does not find
+    // these heads again, so a failure of one does not stop the others.
     keep(ctx, &linked, &listed, &seen).await?;
     let missed = !found.is_empty();
+    let mut given = Ok(());
     for head in found {
-        deliver::deliver(ctx, &linked, &connection, &seen, head).await?;
+        let done = deliver::deliver(ctx, &linked, &connection, &seen, head).await;
+        if let Err(error) = &done {
+            tracing::warn!(%project, %error, "a head of a poll did not run");
+        }
+        given = given.and(done);
     }
+    given?;
 
     // Move a link that missed a webhook to the polling mode.
     let now = OffsetDateTime::now_utc();
