@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM vcs_connections\n         WHERE workspace_id = $1 AND provider = 'github'\n           AND (external_id = $3\n                OR (auth_kind = 'app_installation' AND app_id IS NOT DISTINCT FROM $2\n                    AND lower(account) = lower($4)\n                    AND state IN ('disconnected', 'suspended', 'needs_attention')))\n         ORDER BY (external_id = $3) DESC, created_at DESC, id DESC\n         LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "vcs_connections",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "25282ade249d6d4691df1b63c67b3c53fb5fb80bd74777803945a737b50c96ff"
+}

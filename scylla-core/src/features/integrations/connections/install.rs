@@ -14,6 +14,7 @@ use super::checks;
 use super::credentials::{self, AppSource};
 use super::person::{self, Proof};
 use super::redirects;
+use super::settle;
 use super::store::{self, states, Counted, Installation};
 use crate::features::activity;
 use crate::features::integrations::IntegrationContext;
@@ -115,7 +116,8 @@ pub(super) async fn complete(
 }
 
 /// Checks that the user of a code sees an installation on GitHub, reads the installation and what
-/// the user can access, and makes or refreshes its connection in a workspace.
+/// the user can access, and makes or refreshes its connection in a workspace. The author of a
+/// connection who connects it again stops its links that no person gives.
 pub(super) async fn connect(
     ctx: &IntegrationContext,
     workspace: WorkspaceId,
@@ -133,7 +135,18 @@ pub(super) async fn connect(
     }
 
     // Read the installation and the person, and keep the connection.
-    let values = read(ctx, &source, &user, installation).await?;
+    let mut values = read(ctx, &source, &user, installation).await?;
+    if let Some(seen) = values.proof.limited() {
+        let account = &values.found.account.login;
+        let kept = settle::Kept {
+            workspace,
+            app: source.row,
+            installation: installation.to_string(),
+            account,
+        };
+        let person = values.proof.person.id;
+        values.proof.refused = settle::refused(ctx, caller, kept, (person, seen)).await?;
+    }
     keep(ctx, workspace, caller, &source, installation, values).await
 }
 

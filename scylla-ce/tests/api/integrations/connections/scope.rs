@@ -205,10 +205,10 @@ async fn a_former_administrator_gives_the_limited_list(pool: PgPool) {
     assert_eq!(counted, (1, false));
 }
 
-/// A connection made before the rule has no person: it gives only its linked repositories. When
-/// an administrator connects the account again, it gives each repository.
+/// A connection with no person gives no repository, also not a linked one. When an administrator
+/// connects the account, it gives each repository, and the linked one gets a grant.
 #[sqlx::test(migrations = false)]
-async fn a_connection_with_no_person_gives_only_its_linked_repositories(pool: PgPool) {
+async fn a_connection_with_no_person_gives_no_repository(pool: PgPool) {
     // given
     let setup = setup(pool).await;
     let workspace = setup.app.workspace_of(setup.owner).await;
@@ -234,7 +234,7 @@ async fn a_connection_with_no_person_gives_only_its_linked_repositories(pool: Pg
     let after = setup.names(&old).await;
 
     // then
-    assert_eq!(before, ["acme/web"]);
+    assert!(before.is_empty(), "{before:?}");
     assert_eq!(connected, old);
     assert_eq!(after.len(), 3);
     let grants = setup.app.grants_of(&old).await;

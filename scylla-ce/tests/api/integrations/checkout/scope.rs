@@ -226,9 +226,10 @@ async fn a_checkout_with_an_unknown_level_is_refused(pool: PgPool) {
     assert_eq!(setup.link().await, active());
 }
 
-/// A link made before the rule has no grant: its checkouts continue.
+/// A repository with no grant, whose authors have no GitHub account in Scylla: its checkouts
+/// continue during the wait for a person.
 #[sqlx::test(migrations = false)]
-async fn a_checkout_of_an_old_link_continues(pool: PgPool) {
+async fn a_checkout_continues_while_a_repository_waits_for_a_person(pool: PgPool) {
     // given
     let setup = setup(pool).await;
     sqlx::query("DELETE FROM vcs_repository_grants")
@@ -242,6 +243,7 @@ async fn a_checkout_of_an_old_link_continues(pool: PgPool) {
     // then
     assert!(dispatch.is_ok(), "{dispatch:?}");
     assert!(setup.fake.requests_to("GET", PERMISSION).is_empty());
+    assert!(setup.app.access_wait(&setup.linked.project).await.is_some());
 }
 
 /// The person who connected the account deletes their Scylla account: the access of the GitHub

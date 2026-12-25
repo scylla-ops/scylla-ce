@@ -7,7 +7,7 @@ use scylla_domain::tenancy::workspaces::Workspace;
 use scylla_extension::Access;
 
 /// The kinds of the core.
-const KINDS: [&str; 20] = [
+const KINDS: [&str; 21] = [
     "admin.granted",
     "admin.revoked",
     "instance_role.changed",
@@ -26,6 +26,7 @@ const KINDS: [&str; 20] = [
     "security.password_changed",
     "security.session_reuse",
     "token.created",
+    "vcs.access_unproved",
     "vcs.connection_broken",
     "vcs.token_expiring",
 ];
@@ -88,10 +89,11 @@ fn each_mandatory_kind_is_in_security_or_access() {
         .collect();
 
     // then
-    assert_eq!(optional.len(), 5);
+    assert_eq!(optional.len(), 6);
     assert!(optional.contains(&"pipeline.queue_full"));
     assert!(optional.contains(&"invitation.accepted"));
     assert!(optional.contains(&"invitation.declined"));
     assert!(optional.contains(&"vcs.connection_broken"));
     assert!(optional.contains(&"vcs.token_expiring"));
+    assert!(optional.contains(&"vcs.access_unproved"));
 }

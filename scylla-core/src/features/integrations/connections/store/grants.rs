@@ -47,16 +47,11 @@ pub(crate) async fn find(
 }
 
 /// Returns the ids of the repositories that a connection with no administrator gives: those with
-/// a grant that is not lost, and those linked with no grant.
+/// a grant that is not lost.
 pub(crate) async fn given(tx: &mut Tx<'_>, id: VcsConnectionId) -> Result<HashSet<String>, Error> {
     let ids = sqlx::query_scalar!(
-        r#"SELECT external_id AS "external_id!" FROM vcs_repository_grants
-           WHERE connection_id = $1 AND lost_at IS NULL
-           UNION
-           SELECT l.external_id FROM repository_links l
-           WHERE l.connection_id = $1
-             AND NOT EXISTS (SELECT 1 FROM vcs_repository_grants g
-                             WHERE g.connection_id = $1 AND g.external_id = l.external_id)"#,
+        "SELECT external_id FROM vcs_repository_grants
+         WHERE connection_id = $1 AND lost_at IS NULL",
         id.to_db(),
     )
     .fetch_all(&mut **tx)
@@ -91,22 +86,47 @@ pub(crate) async fn give(
     Ok(())
 }
 
-/// Writes a lost grant for each linked repository of a connection that has no grant, in the name of
-/// a person. The other grants stay.
-pub(crate) async fn refuse_unchecked(
+/// Gives a repository with no grant to a connection, from the access of a person. A grant that
+/// another call made first stays, also a lost one.
+pub(crate) async fn prove(
     tx: &mut Tx<'_>,
     id: VcsConnectionId,
     person: &GitHubPerson,
+    repository: &str,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "INSERT INTO vcs_repository_grants (connection_id, external_id, person_id, person_login)
+         SELECT id, $2, $3, $4 FROM vcs_connections WHERE id = $1
+         ON CONFLICT (connection_id, external_id) DO NOTHING",
+        id.to_db(),
+        repository,
+        person.id,
+        person.login,
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Writes a lost grant for each linked repository of a connection that has no grant, or only for
+/// those of `only`, in the name of a person. The other grants stay.
+pub(crate) async fn refuse(
+    tx: &mut Tx<'_>,
+    id: VcsConnectionId,
+    person: &GitHubPerson,
+    only: Option<&[String]>,
 ) -> Result<(), Error> {
     sqlx::query!(
         "INSERT INTO vcs_repository_grants (connection_id, external_id, person_id, person_login,
                                             lost_at)
          SELECT DISTINCT connection_id, external_id, $2::bigint, $3::text, now()
-         FROM repository_links WHERE connection_id = $1
+         FROM repository_links
+         WHERE connection_id = $1 AND ($4::text[] IS NULL OR external_id = ANY($4))
          ON CONFLICT (connection_id, external_id) DO NOTHING",
         id.to_db(),
         person.id,
         person.login,
+        only,
     )
     .execute(&mut **tx)
     .await?;
@@ -173,6 +193,20 @@ pub(crate) async fn lose_others(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// Returns the ids of the linked repositories of a connection whose grant is lost.
+pub(crate) async fn lost(tx: &mut Tx<'_>, id: VcsConnectionId) -> Result<Vec<String>, Error> {
+    let ids = sqlx::query_scalar!(
+        "SELECT external_id FROM vcs_repository_grants g
+         WHERE connection_id = $1 AND lost_at IS NOT NULL
+           AND EXISTS (SELECT 1 FROM repository_links l
+                       WHERE l.connection_id = g.connection_id AND l.external_id = g.external_id)",
+        id.to_db(),
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(ids)
 }
 
 /// Moves the active links of a connection with a lost grant to `needs_attention` with

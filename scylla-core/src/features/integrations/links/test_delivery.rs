@@ -102,8 +102,7 @@ pub(super) async fn test(ctx: &IntegrationContext, linked: &Linked) -> Result<De
             });
         }
     }
-    let github = linked.provider == VcsProvider::GitHub;
-    polling::to_polling(ctx, project, polling::WEBHOOKS_NOT_ARRIVING, github).await?;
+    polling::to_polling(ctx, linked, polling::WEBHOOKS_NOT_ARRIVING).await?;
     Ok(failed(&format!(
         "no webhook arrived within 10 seconds: {} cannot reach this server",
         name(linked.provider)

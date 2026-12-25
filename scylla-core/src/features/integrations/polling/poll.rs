@@ -84,8 +84,7 @@ pub(super) async fn poll(ctx: &IntegrationContext, project: ProjectId) -> Result
     let now = OffsetDateTime::now_utc();
     let quiet = linked.link.last_event_at.is_none_or(|at| at < now - WINDOW);
     if missed && quiet && linked.link.delivery_mode == DeliveryMode::Webhook {
-        let reason = WEBHOOKS_NOT_ARRIVING;
-        to_polling(ctx, project, reason, linked.provider == VcsProvider::GitHub).await?;
+        to_polling(ctx, &linked, WEBHOOKS_NOT_ARRIVING).await?;
     }
     Ok(())
 }
@@ -137,8 +136,7 @@ async fn from_gitlab(
     if let (Some(hook), DeliveryMode::Webhook) = (hook, linked.link.delivery_mode) {
         let works = gitlab::hook_works(ctx, &token, project, hook).await;
         if !works.map_err(Failure::Provider)? {
-            let id = linked.link.project_id;
-            to_polling(ctx, id, WEBHOOK_DISABLED, false)
+            to_polling(ctx, linked, WEBHOOK_DISABLED)
                 .await
                 .map_err(Failure::Server)?;
         }
@@ -225,11 +223,18 @@ async fn keep(
 /// too: the webhooks of one App reach the server or not.
 pub(crate) async fn to_polling(
     ctx: &IntegrationContext,
-    project: ProjectId,
+    linked: &Linked,
     reason: &str,
-    github: bool,
 ) -> Result<(), Error> {
+    // Lock the connection before the change of the link.
+    let github = linked.provider == VcsProvider::GitHub;
+    let project = linked.link.project_id;
     let mut tx = ctx.pool.begin().await?;
+    if github {
+        connections::lock(&mut tx, linked.link.connection_id).await?;
+    }
+
+    // Move the link, then its connection.
     let moved = modes::to_polling(&mut tx, project, reason).await?;
     if let (Some(connection), true) = (moved, github) {
         modes::connection_to_polling(&mut tx, connection).await?;

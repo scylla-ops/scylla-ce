@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vcs_repository_grants (connection_id, external_id, person_id, person_login)\n         SELECT id, $2, $3, $4 FROM vcs_connections WHERE id = $1\n         ON CONFLICT (connection_id, external_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f987905d1458885c57700ee65078f6db3a2288dd998bf2c88c233664720ee542"
+}

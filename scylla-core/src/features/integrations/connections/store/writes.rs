@@ -108,6 +108,34 @@ pub(crate) async fn upsert_installation(
     Ok((kept, kept == id))
 }
 
+/// Returns the connection that `upsert_installation` or `take_over` changes for an installation of an
+/// App on an account, or `None` when the installation gets a new connection.
+pub(crate) async fn kept(
+    tx: &mut Tx<'_>,
+    workspace: WorkspaceId,
+    app: Option<VcsAppId>,
+    external_id: &str,
+    account: &str,
+) -> Result<Option<VcsConnectionId>, Error> {
+    let id = sqlx::query_scalar!(
+        "SELECT id FROM vcs_connections
+         WHERE workspace_id = $1 AND provider = 'github'
+           AND (external_id = $3
+                OR (auth_kind = 'app_installation' AND app_id IS NOT DISTINCT FROM $2
+                    AND lower(account) = lower($4)
+                    AND state IN ('disconnected', 'suspended', 'needs_attention')))
+         ORDER BY (external_id = $3) DESC, created_at DESC, id DESC
+         LIMIT 1",
+        workspace.to_db(),
+        app.map(VcsAppId::to_db),
+        external_id,
+        account,
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(id.map(VcsConnectionId::from_db))
+}
+
 /// Gives a new installation the connection of the same account and App in the workspace that
 /// stopped (an uninstall, a suspend or a refused call), the newest one first, when no connection
 /// has the new installation. The connection keeps its id, so its links and its reports stay on

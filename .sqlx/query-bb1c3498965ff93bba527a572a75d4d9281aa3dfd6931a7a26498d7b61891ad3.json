@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vcs_connections c\n         SET all_repositories = false, updated_at = now(),\n             repository_count = (SELECT count(*) FROM vcs_repository_grants\n                                 WHERE connection_id = $1 AND lost_at IS NULL)\n         WHERE c.id = $1 AND c.admin_person_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bb1c3498965ff93bba527a572a75d4d9281aa3dfd6931a7a26498d7b61891ad3"
+}

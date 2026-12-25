@@ -118,8 +118,8 @@ pub(super) async fn link(
 }
 
 /// Inserts a link with the grant of the person who gives its repository, and reads it back. The
-/// grant starts the other links of the repository again. Returns `None` when the project has a link. A link of a GitHub App with no webhook moves its
-/// connection to the polling mode too.
+/// grant starts the other links of the repository again. Returns `None` when the project has a
+/// link. A link of a GitHub App with no webhook moves its connection to the polling mode too.
 async fn save(
     ctx: &IntegrationContext,
     new: &NewLink<'_>,

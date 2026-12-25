@@ -26,12 +26,26 @@ enum Administration {
 /// What GitHub tells about the person who connects an account.
 pub(super) struct Proof {
     /// The person.
-    person: GitHubPerson,
+    pub(super) person: GitHubPerson,
     /// The administration of the account by the person.
     administration: Administration,
     /// The ids of the repositories of the installation that the person can access, or `None` for
     /// a suspended installation.
     repositories: Option<Vec<String>>,
+    /// The ids of the linked repositories that the person does not give and that no other person
+    /// gives (`settle::refused`).
+    pub(super) refused: Vec<String>,
+}
+
+impl Proof {
+    /// Returns the repositories that the person can access, or `None` for an administrator, who
+    /// gives each repository, and for a suspended installation.
+    pub(super) fn limited(&self) -> Option<&[String]> {
+        match self.administration {
+            Administration::Proven => None,
+            Administration::Refused | Administration::Unknown => self.repositories.as_deref(),
+        }
+    }
 }
 
 /// Reads the person of a user token, their administration of the account of an installation, and
@@ -59,6 +73,7 @@ pub(super) async fn read(
         person,
         administration,
         repositories,
+        refused: Vec::new(),
     })
 }
 
@@ -91,12 +106,13 @@ pub(super) async fn take_over(
     id: VcsConnectionId,
     proof: &Proof,
 ) -> Result<(), Error> {
-    grants::refuse_unchecked(tx, id, &proof.person).await
+    grants::refuse(tx, id, &proof.person, None).await
 }
 
 /// Keeps the proof of a person on a connection: the administrator of the account, or the grants
-/// of the repositories that the person can access. Then stops and restores the links that the
-/// grants change.
+/// of the repositories that the person can access, with a lost grant for the refused ones. Then
+/// stops and restores the links that the grants change. A suspended installation gives no list: an
+/// administrator then starts the links whose grant was lost.
 pub(super) async fn record(
     tx: &mut Tx<'_>,
     id: VcsConnectionId,
@@ -104,8 +120,12 @@ pub(super) async fn record(
 ) -> Result<(), Error> {
     // Keep the administrator, with the grants of the linked repositories.
     let person = &proof.person;
+    let mut seen = proof.repositories.clone().unwrap_or_default();
     if matches!(proof.administration, Administration::Proven) {
         admins::set_admin(tx, id, person).await?;
+        if proof.repositories.is_none() {
+            seen = grants::lost(tx, id).await?;
+        }
         let links = store::links(tx, id).await?;
         let linked: Vec<String> = links
             .into_iter()
@@ -115,6 +135,7 @@ pub(super) async fn record(
     } else if let Some(repositories) = &proof.repositories {
         grants::give(tx, id, person, repositories).await?;
         grants::lose_others(tx, id, person.id, repositories).await?;
+        grants::refuse(tx, id, person, Some(&proof.refused)).await?;
     }
     if matches!(proof.administration, Administration::Refused) {
         admins::clear_admin(tx, id, person.id).await?;
@@ -122,8 +143,7 @@ pub(super) async fn record(
 
     // Change the links, and count the repositories of a connection with no administrator.
     let stopped = grants::stop_links(tx, id).await?;
-    let seen = proof.repositories.as_deref().unwrap_or_default();
-    let restored = grants::restore_links(tx, id, seen).await?;
+    let restored = grants::restore_links(tx, id, &seen).await?;
     admins::count_limited(tx, id).await?;
     log_links(id, &stopped, &restored);
     Ok(())

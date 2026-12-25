@@ -110,6 +110,20 @@ impl TestApp {
             tokio::time::sleep(POLL).await;
         }
     }
+
+    /// Waits until the link of a project needs a person, and returns its mode. Fails after 15
+    /// seconds.
+    pub async fn wait_for_stopped_link(&self, project: &str) -> super::ModeRow {
+        let start = tokio::time::Instant::now();
+        loop {
+            let found = self.link_mode(project).await;
+            if found.state == "needs_attention" {
+                return found;
+            }
+            assert!(start.elapsed() < WAIT, "the link of {project} serves");
+            tokio::time::sleep(POLL).await;
+        }
+    }
 }
 
 impl FakeProvider {

@@ -1,22 +1,36 @@
 //! The repositories that a GitHub connection gives: all those of the installation while an
-//! administrator of the account connects it, else those that a person can access. The list, the
-//! link and the checkout of a repository take their repositories from here.
+//! administrator of the account connects it, else those that a person can access. The list and the
+//! link take their repositories from here, and each read of a linked repository checks here that a
+//! person still has access to it.
 
 use std::sync::Arc;
 
 use scylla_domain::integrations::connections::{GitHubPerson, VcsConnection, VcsConnectionId};
 use scylla_domain::integrations::VcsProvider;
 use scylla_extension::{Rejection, Tx};
+use time::{Duration, OffsetDateTime};
 
 use super::access::{self, Access, Repository};
 use super::calls::github::{self, GitHubRepository};
 use super::person::log_links;
 use super::store::installations::REPOSITORY_NOT_VISIBLE;
-use super::store::{self, grants, people};
-use super::{credentials, install};
+use super::store::{self, grants, people, unproved};
+use super::{credentials, install, settle};
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::{GitHubApp, ProviderError};
 use crate::Error;
+
+/// The time that an answer of GitHub serves for the reads that repeat.
+pub(super) const RECENT: Duration = Duration::minutes(5);
+
+/// The age of the answer of GitHub that a check takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Age {
+    /// An answer of now.
+    Now,
+    /// An answer of the last 5 minutes, or else an answer of now.
+    Recent,
+}
 
 /// The repositories that a connection gives, and who gives them.
 struct Given {
@@ -26,8 +40,6 @@ struct Given {
     admin: Option<GitHubPerson>,
     /// The App of the connection.
     app: Arc<GitHubApp>,
-    /// The id of the installation.
-    installation: u64,
 }
 
 /// Returns the repositories that a GitHub connection gives, in the order of GitHub.
@@ -39,13 +51,22 @@ pub(super) async fn repositories(
 }
 
 /// Returns a repository that a GitHub connection gives, for a new link, after a check of the
-/// access now. Also returns the administrator who gives it, for its grant. Another repository
-/// gives `REPOSITORY_NOT_VISIBLE`.
+/// access now. Also returns the administrator who gives it, for its grant. A linked repository
+/// with no grant first looks for the person who gives it. Another repository gives
+/// `REPOSITORY_NOT_VISIBLE`.
 pub(crate) async fn for_link(
     ctx: &IntegrationContext,
     connection: &VcsConnection,
     external_id: &str,
 ) -> Result<(GitHubRepository, Option<GitHubPerson>), Error> {
+    // Look for the person of a linked repository with no grant.
+    let mut tx = ctx.pool.begin().await?;
+    let waiting = unproved::list(&mut tx, connection.id, Some(external_id)).await?;
+    tx.commit().await?;
+    for linked in waiting {
+        settle::settle(ctx, connection, external_id, &linked.full_name, None).await?;
+    }
+
     // Find the repository in the list of the connection.
     let given = given(ctx, connection).await?;
     let mut repositories = given.repositories.into_iter();
@@ -54,17 +75,14 @@ pub(crate) async fn for_link(
 
     // Check the person of its grant.
     let Some(admin) = given.admin else {
-        verify(ctx, connection.id, external_id, &repository.full_name).await?;
+        let name = &repository.full_name;
+        verify(ctx, connection.id, external_id, name, Age::Now).await?;
         return Ok((repository, None));
     };
 
     // Else check the administrator.
-    let asked = Repository {
-        app: &given.app,
-        installation: given.installation,
-        id: repository.id,
-        full_name: &repository.full_name,
-    };
+    let name = &repository.full_name;
+    let asked = Repository::of(&given.app, connection, external_id, name)?;
     match access::ask(ctx, &asked, &admin).await? {
         Access::Given { person, .. } => Ok((repository, Some(person))),
         Access::Ended => Err(not_visible()),
@@ -73,14 +91,17 @@ pub(crate) async fn for_link(
 }
 
 /// Checks that the person of the grant of a repository still has access to it on GitHub, before
-/// a read of this repository. The end of the access stops the links of the repository, removes the
-/// person as the administrator of the connection, and gives `REPOSITORY_NOT_VISIBLE`. A failed call refuses this read only. A GitLab connection and a
-/// repository with no grant pass.
+/// a read of this repository. With `Age::Recent`, an answer of the last 5 minutes passes with no
+/// call. The end of the access stops the links of the repository, removes the person as the
+/// administrator of the connection, and gives `REPOSITORY_NOT_VISIBLE`. A failed call refuses this
+/// read only. A linked repository with no grant looks for the person who gives it (`settle`). A
+/// GitLab connection passes.
 pub(crate) async fn verify(
     ctx: &IntegrationContext,
     id: VcsConnectionId,
     external_id: &str,
     full_name: &str,
+    age: Age,
 ) -> Result<(), Error> {
     // Read the connection and the grant.
     let mut tx = ctx.pool.begin().await?;
@@ -88,19 +109,26 @@ pub(crate) async fn verify(
     let grant = grants::find(&mut tx, id, external_id).await?;
     tx.commit().await?;
     let connection = connection.ok_or(Error::NotFound("connection"))?.connection;
-    let (VcsProvider::GitHub, Some(grant)) = (connection.provider, grant) else {
+    if connection.provider != VcsProvider::GitHub {
         return Ok(());
+    }
+
+    // Look for the person of a repository with no grant, and take a recent answer.
+    let Some(grant) = grant else {
+        return match settle::passes(ctx, &connection, external_id, full_name).await? {
+            true => Ok(()),
+            false => Err(not_visible()),
+        };
     };
+    let recent = grant.checked_at > OffsetDateTime::now_utc() - RECENT;
+    if age == Age::Recent && recent && !grant.lost {
+        return Ok(());
+    }
 
     // Ask GitHub for the access of the person.
     if !grant.lost {
         let app = credentials::app_of(ctx, &connection).await?;
-        let asked = Repository {
-            app: &app,
-            installation: number(&connection.external_id)?,
-            id: number(external_id)?,
-            full_name,
-        };
+        let asked = Repository::of(&app, &connection, external_id, full_name)?;
         match access::ask(ctx, &asked, &grant.person).await? {
             Access::Given { person, .. } => {
                 let mut tx = ctx.pool.begin().await?;
@@ -115,6 +143,7 @@ pub(crate) async fn verify(
 
     // End the grant, and stop the links of the repository. The person is no administrator now.
     let mut tx = ctx.pool.begin().await?;
+    store::lock(&mut tx, id).await?;
     if !grant.lost && grants::lose(&mut tx, id, external_id, &grant).await? {
         people::clear_admin(&mut tx, id, grant.person.id).await?;
     }
@@ -151,13 +180,12 @@ pub(crate) fn not_visible() -> Error {
 async fn given(ctx: &IntegrationContext, connection: &VcsConnection) -> Result<Given, Error> {
     // Read the repositories of the installation.
     let app = credentials::app_of(ctx, connection).await?;
-    let installation = number(&connection.external_id)?;
+    let installation = access::number(&connection.external_id)?;
     let found = github::repositories(&ctx.clients, &app, installation).await;
     let mut given = Given {
         repositories: found.map_err(install::failed)?,
         admin: None,
         app,
-        installation,
     };
 
     // Give each repository while the administrator of the connection is still one.
@@ -165,7 +193,7 @@ async fn given(ctx: &IntegrationContext, connection: &VcsConnection) -> Result<G
     let admin = people::admin(&mut tx, connection.id).await?;
     tx.commit().await?;
     if let Some(admin) = admin {
-        given.admin = still_admin(ctx, connection.id, &given, admin).await?;
+        given.admin = still_admin(ctx, connection, &given, admin).await?;
         if given.admin.is_some() {
             return Ok(given);
         }
@@ -186,7 +214,7 @@ async fn given(ctx: &IntegrationContext, connection: &VcsConnection) -> Result<G
 /// no private repository keeps the administrator with no call.
 async fn still_admin(
     ctx: &IntegrationContext,
-    id: VcsConnectionId,
+    connection: &VcsConnection,
     given: &Given,
     admin: GitHubPerson,
 ) -> Result<Option<GitHubPerson>, Error> {
@@ -194,15 +222,12 @@ async fn still_admin(
     let Some(repository) = given.repositories.iter().find(|found| found.private) else {
         return Ok(Some(admin));
     };
-    let asked = Repository {
-        app: &given.app,
-        installation: given.installation,
-        id: repository.id,
-        full_name: &repository.full_name,
-    };
+    let external_id = repository.id.to_string();
+    let asked = Repository::of(&given.app, connection, &external_id, &repository.full_name)?;
     let answer = access::ask(ctx, &asked, &admin).await?;
 
     // Keep a new login, or remove the administrator.
+    let id = connection.id;
     let mut tx = ctx.pool.begin().await?;
     let kept = match answer {
         Access::Given {
@@ -227,10 +252,4 @@ async fn still_admin(
 /// The refusal of a read when GitHub does not tell the access of the person.
 fn unknown() -> Error {
     install::failed(ProviderError::NotFound)
-}
-
-/// Reads a GitHub id of a row.
-fn number(text: &str) -> Result<u64, Error> {
-    text.parse()
-        .map_err(|_| Error::Internal(format!("the GitHub id {text:?} is not a number")))
 }

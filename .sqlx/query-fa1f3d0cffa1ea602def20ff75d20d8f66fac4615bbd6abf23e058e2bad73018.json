@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.subject, p.settings AS \"settings: Json<Value>\"\n           FROM (SELECT 0 AS place, created_by, created_at FROM vcs_connections WHERE id = $1\n                 UNION ALL\n                 SELECT 1, created_by, created_at FROM repository_links\n                 WHERE connection_id = $1 AND external_id = $2) author\n           JOIN external_identities i ON i.user_id = author.created_by\n           JOIN identity_providers p ON p.id = i.provider_id AND p.kind = 'github'\n           ORDER BY author.place, author.created_at, i.linked_at, i.subject",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_identities",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "settings: Json<Value>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "identity_providers",
+            "name": "settings"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "fa1f3d0cffa1ea602def20ff75d20d8f66fac4615bbd6abf23e058e2bad73018"
+}

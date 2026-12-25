@@ -2,6 +2,7 @@
 //! the repositories that they can access, and the rows that keep this access on a connection.
 //! Each answer here replaces the last answer of its route.
 
+use scylla_domain::identity::actors::ActorId;
 use serde_json::{json, Value};
 
 use super::FakeProvider;
@@ -135,6 +136,70 @@ impl TestApp {
         .execute(&self.pool)
         .await
         .expect("insert a grant");
+    }
+
+    /// Gives the linked repository of a project the grant of `GITHUB_PERSON`, whose last check is
+    /// old, and answers the level of this person there: the next read asks GitHub.
+    pub async fn insert_old_grant(&self, fake: &FakeProvider, project: &str, level: &str) {
+        let full_name: String = sqlx::query_scalar(
+            "WITH kept AS (
+                 INSERT INTO vcs_repository_grants (connection_id, external_id, person_id,
+                                                    person_login, checked_at)
+                 SELECT connection_id, external_id, $2, $3, now() - interval '6 minutes'
+                 FROM repository_links WHERE project_id = $1::uuid)
+             SELECT full_name FROM repository_links WHERE project_id = $1::uuid",
+        )
+        .bind(project)
+        .bind(GITHUB_PERSON.0)
+        .bind(GITHUB_PERSON.1)
+        .fetch_one(&self.pool)
+        .await
+        .expect("insert an old grant");
+        fake.replace_github_person(GITHUB_PERSON);
+        fake.replace_github_permission(&full_name, GITHUB_PERSON, level);
+    }
+
+    /// Links the account with this id at the identity provider `slug` to a user, as a sign-in does.
+    pub async fn insert_identity(&self, slug: &str, user: ActorId, subject: &str) {
+        sqlx::query(
+            "INSERT INTO external_identities (provider_id, subject, user_id)
+             SELECT id, $2, $3 FROM identity_providers WHERE slug = $1",
+        )
+        .bind(slug)
+        .bind(subject)
+        .bind(user.to_db())
+        .execute(&self.pool)
+        .await
+        .expect("insert an identity");
+    }
+
+    /// Makes the search of the person of a link due now. With `days`, the link stops in this number
+    /// of days, which can be less than zero.
+    pub async fn set_access_wait(&self, project: &str, days: Option<i32>) {
+        sqlx::query(
+            "UPDATE repository_links
+             SET access_checked_at = now() - interval '6 minutes',
+                 access_due_at = now() + make_interval(days => $2)
+             WHERE project_id = $1::uuid",
+        )
+        .bind(project)
+        .bind(days)
+        .execute(&self.pool)
+        .await
+        .expect("set the wait of a link");
+    }
+
+    /// Returns the days until a link that no person gives stops, or `None` for a link that waits
+    /// for no person.
+    pub async fn access_wait(&self, project: &str) -> Option<f64> {
+        sqlx::query_scalar(
+            "SELECT (extract(epoch FROM access_due_at - now()) / 86400)::float8
+             FROM repository_links WHERE project_id = $1::uuid",
+        )
+        .bind(project)
+        .fetch_one(&self.pool)
+        .await
+        .expect("read the wait of a link")
     }
 
     /// Returns the grants of a connection, by the id of the repository.

@@ -11,7 +11,7 @@ use scylla_domain::projects::pipeline_files::CheckoutSettings;
 use scylla_extension::Rejection;
 
 use super::{github, gitlab, store};
-use crate::features::integrations::connections::scope;
+use crate::features::integrations::connections::scope::{self, Age};
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::Hidden;
 use crate::Error;
@@ -74,6 +74,7 @@ async fn make(
         target.connection,
         &target.repository_id,
         &target.full_name,
+        Age::Now,
     )
     .await?;
 
