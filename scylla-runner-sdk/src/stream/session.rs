@@ -2,6 +2,9 @@
 //! of the machine at the interval of the welcome, the renewal of the token before its expiry, and
 //! the end of the stream before the age at which a proxy cuts it.
 
+#[cfg(test)]
+mod tests;
+
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use scylla_proto::agents::v1::agent_service_client::AgentServiceClient;

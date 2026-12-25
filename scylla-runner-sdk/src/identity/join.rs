@@ -67,3 +67,50 @@ pub async fn load_or_join(
         _ => Ok((RunnerConfig::load(path)?, false)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::identity::fake::{self, Answer, Call};
+
+    /// Joins with a fake server that gives this answer, and returns the error of the join.
+    async fn error_of(answer: Answer) -> RunnerError {
+        let url = fake::start(&[(Call::Join, answer)]);
+        join(&url, "code").await.unwrap_err()
+    }
+
+    /// The refusal of a proxy is a connection failure: it does not tell that the code is wrong.
+    #[tokio::test]
+    async fn join_with_the_refusal_of_a_proxy_is_a_connection_failure() {
+        for status in [401, 403] {
+            // given
+            let answer = Answer::Plain(status);
+
+            // when
+            let error = error_of(answer).await;
+
+            // then
+            let RunnerError::Connection(text) = &error else {
+                panic!("{error:?}");
+            };
+            assert!(text.contains(&format!("HTTP {status}")), "{text}");
+            assert_eq!(error.exit_code(), 1);
+        }
+    }
+
+    /// The refusal of the server tells that the code is wrong.
+    #[tokio::test]
+    async fn join_with_a_code_that_the_server_refuses_tells_it() {
+        // given
+        let answer = Answer::Refusal(200, Code::Unauthenticated);
+
+        // when
+        let error = error_of(answer).await;
+
+        // then
+        assert!(
+            matches!(&error, RunnerError::Refused(text) if text == BAD_CODE),
+            "{error:?}"
+        );
+    }
+}
