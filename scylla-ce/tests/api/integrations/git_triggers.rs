@@ -1,9 +1,11 @@
 //! The tests of the runs of the push, pull request and tag events: the Git triggers that match an
 //! event, one run for each pipeline and commit, the runs from a fork, the GitLab merge requests,
-//! and a new head that a poll finds.
+//! a new head that a poll finds, and the order of the events of a repository.
 
+mod access;
 mod forks;
 mod gitlab;
+mod order;
 mod polling;
 mod pushes;
 
@@ -35,6 +37,8 @@ struct Linked {
     owner: ActorId,
     /// The workspace.
     workspace: WorkspaceId,
+    /// The connection.
+    connection: String,
     /// The project.
     project: String,
 }
@@ -86,6 +90,7 @@ async fn linked(app: &TestApp, provider: &str) -> Linked {
     Linked {
         owner,
         workspace,
+        connection,
         project,
     }
 }
@@ -118,6 +123,12 @@ async fn jobs_of(app: &TestApp, linked: &Linked, pipeline: &str) -> Vec<Job> {
 /// Posts a signed GitHub delivery of the App of the settings, checks that it gets 202, and waits
 /// for its work.
 async fn deliver_github(app: &TestApp, event: &str, key: &str, body: &Value) -> DeliveryRow {
+    post_github(app, event, key, body).await;
+    app.wait_for_delivery(key).await
+}
+
+/// Posts a signed GitHub delivery of the App of the settings, and checks that it gets 202.
+async fn post_github(app: &TestApp, event: &str, key: &str, body: &Value) {
     let body = body.to_string();
     let signature = sign_github(TEST_APP_WEBHOOK_SECRET.as_bytes(), body.as_bytes());
     let response = reqwest::Client::new()
@@ -131,7 +142,6 @@ async fn deliver_github(app: &TestApp, event: &str, key: &str, body: &Value) -> 
         .await
         .unwrap();
     assert_eq!(response.status().as_u16(), 202);
-    app.wait_for_delivery(key).await
 }
 
 /// Posts a signed GitLab delivery to the webhook of a project, checks that it gets 202, and waits

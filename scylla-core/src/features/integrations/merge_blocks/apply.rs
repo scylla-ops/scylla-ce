@@ -11,6 +11,7 @@ use super::calls::github::Rulesets;
 use super::calls::gitlab;
 use super::rules::{self, Observed, Refusal};
 use crate::features::integrations::connections::credentials;
+use crate::features::integrations::connections::scope::{self, Age};
 use crate::features::integrations::links::store::Linked;
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::{GitHubApp, Hidden, InstallationToken, ProviderError, TokenScope};
@@ -34,8 +35,9 @@ pub(super) struct Wanted<'a> {
     pub(super) ruleset: Option<i64>,
 }
 
-/// Opens the credentials of the provider of a link: the App of the connection on GitHub, the
-/// token of the service account on GitLab.
+/// Opens the credentials of the provider of a link: the App of the connection on GitHub, after a
+/// check of the access of the person who gives the repository, or the token of the service account
+/// on GitLab.
 pub(super) async fn credentials(
     ctx: &IntegrationContext,
     linked: &Linked,
@@ -43,6 +45,8 @@ pub(super) async fn credentials(
 ) -> Result<Credentials, Error> {
     match linked.provider {
         VcsProvider::GitHub => {
+            let (id, name) = (&linked.link.external_id, &linked.link.full_name);
+            scope::verify(ctx, connection.id, id, name, Age::Recent).await?;
             let app = credentials::app_of(ctx, connection).await?;
             let installation = number(&connection.external_id, "installation")?;
             let repository = number(&linked.link.external_id, "repository")?;

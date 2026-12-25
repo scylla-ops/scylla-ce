@@ -175,3 +175,32 @@ async fn a_commit_with_no_folder_has_no_file(pool: PgPool) {
     assert_eq!(all.len(), 1);
     assert!(all[0].archived_at.is_none());
 }
+
+/// The files of a commit that the server read before do not come from its memory when the person
+/// who gives the repository lost the access.
+#[sqlx::test(migrations = false)]
+async fn get_file_pipeline_stops_with_the_access_of_the_person(pool: PgPool) {
+    // given
+    let fake = FakeProvider::start().await;
+    fake.github_files("heads/main", MAIN_SHA, &[(BUILD_PATH, BUILD)]);
+    fake.github_files(MAIN_SHA, MAIN_SHA, &[(BUILD_PATH, BUILD)]);
+    let app = app_with(pool, &fake).await;
+    let linked = linked(&app, "github").await;
+    let (owner, project) = (linked.owner, linked.project.as_str());
+    app.set_pipeline_source(owner, project, PipelineSource::File)
+        .await
+        .unwrap();
+    let build = text(&by_key(&pipelines(&app, owner, project).await, "build").id).to_owned();
+    let read = || app.get_file_pipeline(owner, &build, Some(Kind::Sha(MAIN_SHA.to_owned())));
+    let before = read().await;
+
+    // when
+    app.insert_old_grant(&fake, project, "none").await;
+    let refused = read().await;
+
+    // then
+    assert!(before.is_ok(), "{before:?}");
+    assert_reason(refused, "REPOSITORY_NOT_VISIBLE");
+    let link = app.link_mode(project).await;
+    assert_eq!(link.reason, "REPOSITORY_NOT_VISIBLE");
+}

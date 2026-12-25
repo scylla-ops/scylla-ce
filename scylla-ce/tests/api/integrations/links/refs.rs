@@ -2,6 +2,7 @@
 //! filters of kind and text, and the pages.
 
 use scylla_proto::integrations::v1::{GitRefInfo, GitRefKind};
+use scylla_testkit::GITHUB_PERSON;
 use sqlx::PgPool;
 
 use super::{app_with_fake, assert_reason, insert_link, project};
@@ -105,4 +106,54 @@ async fn list_refs_needs_a_link(pool: PgPool) {
 
     // then
     assert_reason(refused, "NO_REPOSITORY_LINK");
+}
+
+/// A person who lost the access to the repository ends the read of its refs, and the link stops.
+#[sqlx::test(migrations = false)]
+async fn list_refs_stops_with_the_access_of_the_person(pool: PgPool) {
+    // given
+    let (app, fake) = app_with_fake(pool).await;
+    let project = project(&app, "github").await;
+    insert_link(&app, &project, "octo/app").await;
+    fake.answer_github_refs(42, "octo/app", &[("main", "a1")], &[]);
+    app.insert_old_grant(&fake, &project.id, "none").await;
+
+    // when
+    let refused = app
+        .list_refs(project.owner, &project.id, GitRefKind::Branch, "", 0, "")
+        .await;
+
+    // then
+    assert_reason(refused, "REPOSITORY_NOT_VISIBLE");
+    let read = fake.requests_to("GET", "/repos/octo/app/branches");
+    assert!(read.is_empty(), "{read:?}");
+    let link = app.link_mode(&project.id).await;
+    assert_eq!(link.reason, "REPOSITORY_NOT_VISIBLE");
+}
+
+/// Two reads in 5 minutes ask GitHub one time for the access. A failure of GitHub refuses a read
+/// with an old answer, and the link stays active.
+#[sqlx::test(migrations = false)]
+async fn list_refs_takes_a_recent_answer_of_github(pool: PgPool) {
+    // given
+    let (app, fake) = app_with_fake(pool).await;
+    let project = project(&app, "github").await;
+    insert_link(&app, &project, "octo/app").await;
+    fake.answer_github_refs(42, "octo/app", &[("main", "a1")], &[]);
+    app.insert_old_grant(&fake, &project.id, "read").await;
+    let list = || app.list_refs(project.owner, &project.id, GitRefKind::Branch, "", 0, "");
+
+    // when
+    fake.refuse_github_permission("octo/app", GITHUB_PERSON.1, 502);
+    let failed = list().await;
+    fake.replace_github_permission("octo/app", GITHUB_PERSON, "read");
+    let first = list().await;
+    let second = list().await;
+
+    // then
+    assert_reason(failed, "PROVIDER_UNAVAILABLE");
+    assert!(first.is_ok() && second.is_ok(), "{first:?} {second:?}");
+    let route = "/repos/octo/app/collaborators/octo-dev/permission";
+    assert_eq!(fake.requests_to("GET", route).len(), 2);
+    assert_eq!(app.link_mode(&project.id).await.state, "active");
 }

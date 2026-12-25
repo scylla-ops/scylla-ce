@@ -1,16 +1,20 @@
 //! The token of a check run on GitHub: an installation token narrowed to the repository of the
-//! report and to one permission.
+//! report and to one permission, after a check of the access of the person who gives the repository.
 
 use std::sync::Arc;
 
 use scylla_domain::integrations::apps::VcsAppId;
+use scylla_domain::integrations::connections::VcsConnectionId;
 use serde::de::DeserializeOwned;
 
 use super::failures::Failure;
 use super::store::queue::Facts;
 use crate::features::integrations::connections::credentials;
+use crate::features::integrations::connections::scope::{self, Age};
+use crate::features::integrations::connections::store::installations::REPOSITORY_NOT_VISIBLE;
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::{Auth, Call, GitHubApp, InstallationToken, ProviderError, TokenScope};
+use crate::Error;
 
 /// An installation token of the repository of a report, with the App that made it.
 pub(super) struct RepositoryToken {
@@ -38,12 +42,19 @@ impl RepositoryToken {
 }
 
 /// Returns a token of the installation of the connection of a report, narrowed to its
-/// repository and to `write` on one permission.
+/// repository and to `write` on one permission, after a check of the access of the person who gives
+/// this repository.
 pub(super) async fn token(
     ctx: &IntegrationContext,
+    connection: VcsConnectionId,
     facts: &Facts,
     permission: &str,
 ) -> Result<RepositoryToken, Failure> {
+    // Check the access of the person who gives the repository.
+    let (id, name) = (&facts.repository_id, &facts.repository);
+    let checked = scope::verify(ctx, connection, id, name, Age::Recent).await;
+    checked.map_err(refused)?;
+
     // Take the App of the connection.
     let source = credentials::github_app(ctx)
         .await
@@ -68,6 +79,21 @@ pub(super) async fn token(
         installation,
         token,
     })
+}
+
+/// Returns the failure of a refused check: the end of the access stops the report, a limit of GitHub
+/// waits for its end, and another refusal waits for a later call. None changes the connection.
+fn refused(error: Error) -> Failure {
+    if let Some(until) = credentials::limit_of(&error) {
+        return Failure::Provider(ProviderError::RateLimited(until));
+    }
+    match error {
+        Error::Rejected(rejection) if rejection.code == REPOSITORY_NOT_VISIBLE => {
+            Failure::Server(rejection.message)
+        }
+        Error::Rejected(rejection) => Failure::Check(rejection.message),
+        error => Failure::Check(error.to_string()),
+    }
 }
 
 /// Reads a GitHub id of a row.

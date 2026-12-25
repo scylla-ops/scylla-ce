@@ -10,6 +10,7 @@ use scylla_proto::integrations::v1::DeliveryMode;
 use scylla_testkit::{text, FakeProvider, LinkRow, TestApp};
 use serde_json::{json, Value};
 use sqlx::PgPool;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The old head of `main`.
 const OLD: &str = "1111111111111111111111111111111111111111";
@@ -231,4 +232,45 @@ async fn a_poll_finds_a_new_merge_request(pool: PgPool) {
         .is_empty());
     let mode = app.link_mode(&linked.project).await;
     assert_eq!(mode.reason, "ROLE_TOO_LOW");
+}
+
+/// A poll of a repository whose person lost the access reads no head, and the link stops.
+#[sqlx::test(migrations = false)]
+async fn a_poll_stops_with_the_access_of_the_person(pool: PgPool) {
+    // given
+    let (app, fake) = app_with_fake(pool).await;
+    let linked = linked(&app, "github").await;
+    polled_before(&app, &linked.project).await;
+    fake.answer_github_heads("octo/app", &[("main", NEW)], json!([]), "\"e-1\"");
+    app.insert_old_grant(&fake, &linked.project, "none").await;
+
+    // when
+    app.poll_now(&linked.project).await;
+    let link = app.wait_for_stopped_link(&linked.project).await;
+
+    // then
+    assert_eq!(link.reason, "REPOSITORY_NOT_VISIBLE");
+    let read = fake.requests_to("GET", "/repos/octo/app/branches");
+    assert!(read.is_empty(), "{read:?}");
+    assert!(app.deliveries().await.is_empty());
+}
+
+/// A limit of GitHub at the check of the access moves the next poll to the reset time.
+#[sqlx::test(migrations = false)]
+async fn a_limit_at_the_check_of_the_access_delays_the_poll(pool: PgPool) {
+    // given
+    let (app, fake) = app_with_fake(pool).await;
+    let linked = linked(&app, "github").await;
+    fake.answer_github_refs(42, "octo/app", &[], &[]);
+    app.insert_old_grant(&fake, &linked.project, "read").await;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    fake.limit_github_permission("octo/app", now.as_secs() + 3600);
+
+    // when
+    app.poll_now(&linked.project).await;
+    let next = app.wait_for_next_poll(&linked.project, 3000.0).await;
+
+    // then
+    assert!((3500.0..=3600.0).contains(&next), "{next}");
+    assert_eq!(app.link_mode(&linked.project).await.state, "active");
 }

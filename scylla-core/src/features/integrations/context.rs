@@ -1,6 +1,6 @@
 //! What the parts of the Git integration share: the pool, the gate, the hooks, the open streams
 //! of the runners, the key of the secrets, the settings and the clients of the providers, the
-//! public URLs, and the wake of the sender of the reports.
+//! public URLs, the wake of the sender of the reports, and the turns of the events.
 
 use std::sync::Arc;
 
@@ -10,6 +10,7 @@ use tokio::sync::Notify;
 
 use crate::features::identity::accounts::{AccountContext, AccountSettings};
 use crate::features::identity::runners::Registry;
+use crate::features::integrations::events::Turns;
 use crate::infra::secret::Sealer;
 use crate::infra::vcs::{VcsClients, VcsOptions};
 use crate::Error;
@@ -36,6 +37,8 @@ pub(crate) struct IntegrationContext {
     pub(crate) urls: Arc<AccountSettings>,
     /// Wakes the sender of the reports after a commit.
     pub(crate) wake: Arc<Notify>,
+    /// The turns of the events of each repository.
+    pub(crate) turns: Arc<Turns>,
 }
 
 impl IntegrationContext {
@@ -56,6 +59,7 @@ impl IntegrationContext {
             settings: Arc::new(settings),
             urls: Arc::clone(&accounts.settings),
             wake: Arc::default(),
+            turns: Arc::default(),
         })
     }
 }

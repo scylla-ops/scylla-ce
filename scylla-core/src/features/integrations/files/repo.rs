@@ -9,6 +9,7 @@ use scylla_domain::integrations::VcsProvider;
 
 use super::{github, gitlab};
 use crate::features::integrations::connections::credentials;
+use crate::features::integrations::connections::scope::{self, Age};
 use crate::features::integrations::connections::store as connections;
 use crate::features::integrations::links::store::Linked;
 use crate::features::integrations::IntegrationContext;
@@ -50,10 +51,14 @@ pub(super) struct Repo {
 }
 
 impl Repo {
-    /// Opens the repository of a link with the credentials of its connection.
+    /// Opens the repository of a link with the credentials of its connection. On GitHub, checks the
+    /// access of the person who gives the repository first.
     pub(super) async fn open(ctx: &IntegrationContext, linked: Linked) -> Result<Self, Error> {
         let access = match linked.provider {
             VcsProvider::GitHub => {
+                let link = &linked.link;
+                let (id, name) = (&link.external_id, &link.full_name);
+                scope::verify(ctx, link.connection_id, id, name, Age::Recent).await?;
                 let mut tx = ctx.pool.begin().await?;
                 let found = connections::find(&mut tx, linked.link.connection_id).await?;
                 tx.commit().await?;

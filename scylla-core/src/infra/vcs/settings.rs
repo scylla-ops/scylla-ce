@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use clap::Args;
 use jsonwebtoken::EncodingKey;
@@ -18,6 +19,13 @@ pub const GITHUB_WEB_URL: &str = "https://github.com";
 
 /// The URL of gitlab.com.
 pub const GITLAB_URL: &str = "https://gitlab.com";
+
+/// The waits before the new checks of an event.
+const EVENT_WAITS: [Duration; 3] = [
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+];
 
 /// The settings of the Git providers. Each flag also reads the environment variable in its doc.
 /// The settings of the GitHub App are all set or all unset.
@@ -81,6 +89,9 @@ pub struct VcsOptions {
     pub gitlab_url: String,
     /// The GitHub App of the settings, or `None` when the server has none.
     pub github_app: Option<GitHubAppSettings>,
+    /// The wait before each new check of the access to a repository, when GitHub did not answer at
+    /// an event of this repository.
+    pub event_waits: Vec<Duration>,
 }
 
 /// A GitHub App: its ids and its secrets.
@@ -107,6 +118,7 @@ impl Default for VcsOptions {
             github_web_url: GITHUB_WEB_URL.to_owned(),
             gitlab_url: GITLAB_URL.to_owned(),
             github_app: None,
+            event_waits: EVENT_WAITS.to_vec(),
         }
     }
 }
@@ -127,6 +139,7 @@ impl VcsSettings {
             github_web_url: base_url(&self.github_web_url, "SCYLLA_GITHUB_WEB_URL")?,
             gitlab_url: base_url(&self.gitlab_url, "SCYLLA_GITLAB_URL")?,
             github_app: self.github_app()?,
+            event_waits: EVENT_WAITS.to_vec(),
         })
     }
 

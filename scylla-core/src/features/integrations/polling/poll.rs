@@ -12,6 +12,7 @@ use super::listed::{Head, HeadKind, Listed, Seen, BRANCHES, PULLS};
 use super::store::{heads, links as modes};
 use super::{deliver, github, gitlab};
 use crate::features::integrations::connections::credentials;
+use crate::features::integrations::connections::scope::{self, Age};
 use crate::features::integrations::connections::store as connections;
 use crate::features::integrations::links::store::{self as links, Linked};
 use crate::features::integrations::IntegrationContext;
@@ -89,13 +90,22 @@ pub(super) async fn poll(ctx: &IntegrationContext, project: ProjectId) -> Result
     Ok(())
 }
 
-/// Reads the heads of a GitHub repository, and the commit of each new head of a branch.
+/// Reads the heads of a GitHub repository, and the commit of each new head of a branch, after a
+/// check of the access of the person who gives the repository.
 async fn from_github(
     ctx: &IntegrationContext,
     linked: &Linked,
     connection: &VcsConnection,
     seen: &Seen,
 ) -> Result<(Listed, Vec<Head>), Failure> {
+    // Check the access of the person who gives the repository.
+    let (id, name) = (&linked.link.external_id, &linked.link.full_name);
+    let checked = scope::verify(ctx, connection.id, id, name, Age::Recent).await;
+    checked.map_err(|error| match credentials::limit_of(&error) {
+        Some(until) => Failure::Provider(ProviderError::RateLimited(until)),
+        None => Failure::Server(error),
+    })?;
+
     // Read the heads with the App of the connection.
     let app = credentials::app_of(ctx, connection).await;
     let app = app.map_err(Failure::Server)?;

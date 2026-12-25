@@ -234,3 +234,27 @@ async fn run_pipeline_on_a_github_ref_needs_the_app(pool: PgPool) {
     assert_eq!(reason(&refused.unwrap_err()), "APP_MISSING");
     assert!(plain.unwrap().source.is_none());
 }
+
+/// A run on a branch does not start when the person who gives the repository lost the access: no
+/// job, no read of the commit, and the link stops.
+#[sqlx::test(migrations = false)]
+async fn run_pipeline_on_a_branch_stops_with_the_access_of_the_person(pool: PgPool) {
+    // given
+    let fake = FakeProvider::start().await;
+    github_commit(&fake, "heads/main", SHA);
+    let app = app_with(pool, &fake).await;
+    let linked = linked(&app, "github", vec![exec_node("build", &[])]).await;
+    app.insert_old_grant(&fake, &linked.project, "none").await;
+    let main = Kind::Branch("main".to_owned());
+
+    // when
+    let refused = app.run_pipeline_on(linked.owner, &linked.pipeline, main);
+    let refused = refused.await.expect_err("a refusal");
+
+    // then
+    assert_eq!(reason(&refused), "REPOSITORY_NOT_VISIBLE");
+    let read = fake.requests_to("GET", "/repos/octo/app/commits/heads/main");
+    assert!(read.is_empty(), "{read:?}");
+    let link = app.link_mode(&linked.project).await;
+    assert_eq!(link.reason, "REPOSITORY_NOT_VISIBLE");
+}

@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::State;
@@ -13,6 +14,7 @@ use axum::{Json, Router};
 use scylla_core::infra::vcs::VcsOptions;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 
 use super::keys::test_github_app;
 
@@ -48,6 +50,8 @@ struct Answer {
     body: Value,
     /// The headers.
     headers: Vec<(String, String)>,
+    /// The signal that the answer waits for, or `None` for an answer at once.
+    gate: Option<Arc<Notify>>,
 }
 
 /// The routes and the requests of a fake.
@@ -78,13 +82,14 @@ impl FakeProvider {
     }
 
     /// Returns the settings of a server that calls this fake for GitHub (API and web) and for
-    /// GitLab (`/api/v4`), with the test GitHub App if `with_app`.
+    /// GitLab (`/api/v4`), with the test GitHub App if `with_app`. The waits of an event are short.
     pub fn options(&self, with_app: bool) -> VcsOptions {
         VcsOptions {
             github_api_url: self.url.clone(),
             github_web_url: self.url.clone(),
             gitlab_url: self.url.clone(),
             github_app: with_app.then(test_github_app),
+            event_waits: vec![Duration::from_millis(10); 3],
         }
     }
 
@@ -98,7 +103,6 @@ impl FakeProvider {
         body: Value,
         headers: &[(&str, &str)],
     ) {
-        // Make the answer.
         let answer = Answer {
             status: StatusCode::from_u16(status).expect("status"),
             body,
@@ -106,9 +110,33 @@ impl FakeProvider {
                 .iter()
                 .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
                 .collect(),
+            gate: None,
         };
+        self.add(method, path, answer);
+    }
 
-        // Add it to the answers of the route, or make the route.
+    /// Adds an answer that waits for a signal to a method and a path. `notify_one` on the result
+    /// gives the answer.
+    pub fn respond_at_signal(
+        &self,
+        method: &str,
+        path: &str,
+        status: u16,
+        body: Value,
+    ) -> Arc<Notify> {
+        let gate = Arc::new(Notify::new());
+        let answer = Answer {
+            status: StatusCode::from_u16(status).expect("status"),
+            body,
+            headers: Vec::new(),
+            gate: Some(Arc::clone(&gate)),
+        };
+        self.add(method, path, answer);
+        gate
+    }
+
+    /// Adds an answer to a method and a path.
+    fn add(&self, method: &str, path: &str, answer: Answer) {
         let mut fake = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let method = method.to_uppercase();
         match fake
@@ -125,12 +153,16 @@ impl FakeProvider {
 
     /// Replaces the answers of a method and a path with one answer.
     pub fn replace(&self, method: &str, path: &str, status: u16, body: Value) {
+        self.remove(method, path);
+        self.respond(method, path, status, body, &[]);
+    }
+
+    /// Removes the answers of a method and a path.
+    pub(super) fn remove(&self, method: &str, path: &str) {
         let mut fake = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let method = method.to_uppercase();
         fake.routes
             .retain(|(known, route, _)| *known != method || route != path);
-        drop(fake);
-        self.respond(&method, path, status, body, &[]);
     }
 
     /// Returns each request, in order.
@@ -217,12 +249,19 @@ async fn answer(
     };
 
     // Take its answer.
-    let mut fake = state.lock().unwrap_or_else(PoisonError::into_inner);
-    let answer = fake.take(&recorded);
-    fake.requests.push(recorded);
-    drop(fake);
+    let answer = {
+        let mut fake = state.lock().unwrap_or_else(PoisonError::into_inner);
+        let answer = fake.take(&recorded);
+        fake.requests.push(recorded);
+        answer
+    };
     match answer {
-        Some(answer) => answer.into_response(),
+        Some(answer) => {
+            if let Some(gate) = &answer.gate {
+                gate.notified().await;
+            }
+            answer.into_response()
+        }
         None => (
             StatusCode::NOT_FOUND,
             Json(json!({ "message": "Not Found" })),

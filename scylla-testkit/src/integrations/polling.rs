@@ -68,6 +68,20 @@ impl TestApp {
         .expect("read the next poll of a link")
     }
 
+    /// Waits until the next poll of the link of a project is in more than `seconds`, and returns the
+    /// seconds. Fails after 15 seconds.
+    pub async fn wait_for_next_poll(&self, project: &str, seconds: f64) -> f64 {
+        let start = tokio::time::Instant::now();
+        loop {
+            let next = self.next_poll_in(project).await;
+            if next > seconds {
+                return next;
+            }
+            assert!(start.elapsed() < WAIT, "the next poll is in {next}");
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
     /// Waits until a poll of the link of a project kept its lists after the time `since`. Fails
     /// after 15 seconds.
     pub async fn wait_for_poll(&self, project: &str, since: &str) {

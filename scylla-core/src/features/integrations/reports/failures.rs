@@ -17,6 +17,8 @@ const LONGEST_WAIT: Duration = Duration::minutes(15);
 pub(super) enum Failure {
     /// The provider refused or failed the call.
     Provider(ProviderError),
+    /// The check of the access before the call did not end, for this reason. A later one can work.
+    Check(String),
     /// The server cannot make the call: no App, no key, or bad data. A later call cannot work.
     Server(String),
 }
@@ -48,8 +50,10 @@ impl Failure {
         expired: bool,
         now: OffsetDateTime,
     ) -> Next {
-        let Self::Provider(error) = self else {
-            return Next::Stop;
+        let error = match self {
+            Self::Provider(error) => error,
+            Self::Check(_) => return Next::Retry(now + wait(attempts)),
+            Self::Server(_) => return Next::Stop,
         };
         match (provider, error) {
             (_, ProviderError::RateLimited(until)) => Next::Retry((*until).max(now)),
@@ -73,7 +77,7 @@ impl Failure {
         };
         match self {
             Self::Provider(error) => format!("{name}: {error}"),
-            Self::Server(reason) => reason.clone(),
+            Self::Check(reason) | Self::Server(reason) => reason.clone(),
         }
     }
 }

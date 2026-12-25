@@ -2,8 +2,11 @@
 //! the repositories that they can access, and the rows that keep this access on a connection.
 //! Each answer here replaces the last answer of its route.
 
+use std::sync::Arc;
+
 use scylla_domain::identity::actors::ActorId;
 use serde_json::{json, Value};
+use tokio::sync::Notify;
 
 use super::FakeProvider;
 use crate::TestApp;
@@ -90,6 +93,40 @@ impl FakeProvider {
     pub fn replace_github_permission(&self, full_name: &str, person: (i64, &str), level: &str) {
         let answer = json!({ "permission": level, "user": user(person) });
         self.replace("GET", &permission_path(full_name, person.1), 200, answer);
+    }
+
+    /// Refuses the next read of the permission of `GITHUB_PERSON` on a repository with a status, then
+    /// answers `read`.
+    pub fn refuse_github_permission_once(&self, full_name: &str, status: u16) {
+        self.refuse_github_permission(full_name, GITHUB_PERSON.1, status);
+        let answer = json!({ "permission": "read", "user": user(GITHUB_PERSON) });
+        let path = permission_path(full_name, GITHUB_PERSON.1);
+        self.respond("GET", &path, 200, answer, &[]);
+    }
+
+    /// Refuses the next read of the permission of `GITHUB_PERSON` on a repository with 502. The second
+    /// read gets `read` after `notify_one` on the result, and each later read gets `read` at once.
+    pub fn hold_github_permission(&self, full_name: &str) -> Arc<Notify> {
+        self.refuse_github_permission(full_name, GITHUB_PERSON.1, 502);
+        let answer = json!({ "permission": "read", "user": user(GITHUB_PERSON) });
+        let path = permission_path(full_name, GITHUB_PERSON.1);
+        let gate = self.respond_at_signal("GET", &path, 200, answer.clone());
+        self.respond("GET", &path, 200, answer, &[]);
+        gate
+    }
+
+    /// Answers the permission of `GITHUB_PERSON` on a repository with the limit of the calls: the
+    /// reset is at `reset`, in seconds since 1970.
+    pub fn limit_github_permission(&self, full_name: &str, reset: u64) {
+        let path = permission_path(full_name, GITHUB_PERSON.1);
+        self.remove("GET", &path);
+        let reset = reset.to_string();
+        let limited = [
+            ("x-ratelimit-remaining", "0"),
+            ("x-ratelimit-reset", reset.as_str()),
+        ];
+        let body = json!({ "message": "API rate limit exceeded" });
+        self.respond("GET", &path, 403, body, &limited);
     }
 
     /// Answers the permission of a login on a repository with an error.
