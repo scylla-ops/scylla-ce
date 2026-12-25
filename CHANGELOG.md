@@ -7,6 +7,20 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Changed
+
+- A GitHub connection now gives the repositories that the person who connects the account can access
+  on GitHub. An owner of the account, or an administrator of the organization, gives each repository
+  of the installation, with the new ones. When another person connects the same account, the
+  connection also gives the repositories that this person can access.
+- The server checks on GitHub that the person still has access. When the access ended, the link needs
+  attention with `REPOSITORY_NOT_VISIBLE`, and its jobs do not get the code. A person with access
+  starts it again: they connect the account again. The choice of a GitHub account shows this account.
+- The connections made before this version keep their links and their jobs. Their list of repositories
+  shows only the linked repositories until a person connects the account again, one time. The choice
+  of a GitHub account now shows these accounts.
+- A new migration adds the table `vcs_repository_grants` and two columns to `vcs_connections`.
+
 ## [0.8.3] - 2026-12-25
 
 The web app of this release is `scylla-web` 0.8.3. The server has one new migration, which adds two
