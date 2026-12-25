@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use scylla_domain::integrations::connections::{GitHubPerson, VcsConnection, VcsConnectionId};
 use scylla_domain::integrations::VcsProvider;
-use scylla_extension::Rejection;
+use scylla_extension::{Rejection, Tx};
 
 use super::access::{self, Access, Repository};
 use super::calls::github::{self, GitHubRepository};
@@ -123,6 +123,21 @@ pub(crate) async fn verify(
     tx.commit().await?;
     log_links(id, &stopped, &[]);
     Err(not_visible())
+}
+
+/// Keeps the grant of the administrator who gives a linked repository, and starts the links of this
+/// repository that stopped with `REPOSITORY_NOT_VISIBLE`.
+pub(crate) async fn give(
+    tx: &mut Tx<'_>,
+    id: VcsConnectionId,
+    person: &GitHubPerson,
+    external_id: &str,
+) -> Result<(), Error> {
+    let repository = [external_id.to_owned()];
+    grants::give(tx, id, person, &repository).await?;
+    let restored = grants::restore_links(tx, id, &repository).await?;
+    log_links(id, &[], &restored);
+    Ok(())
 }
 
 /// The refusal of a repository that a connection does not give.

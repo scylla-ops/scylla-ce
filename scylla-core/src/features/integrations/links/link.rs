@@ -12,7 +12,6 @@ use super::calls::{github, gitlab};
 use super::service;
 use super::store::{self, Linked, NewLink, Repository};
 use crate::features::integrations::connections::scope::{self, not_visible};
-use crate::features::integrations::connections::store::grants;
 use crate::features::integrations::connections::{checks, credentials};
 use crate::features::integrations::polling::{self, store as polls};
 use crate::features::integrations::IntegrationContext;
@@ -118,8 +117,8 @@ pub(super) async fn link(
     Ok(linked)
 }
 
-/// Inserts a link with the grant of the person who gives its repository, and reads it back.
-/// Returns `None` when the project has a link. A link of a GitHub App with no webhook moves its
+/// Inserts a link with the grant of the person who gives its repository, and reads it back. The
+/// grant starts the other links of the repository again. Returns `None` when the project has a link. A link of a GitHub App with no webhook moves its
 /// connection to the polling mode too.
 async fn save(
     ctx: &IntegrationContext,
@@ -131,8 +130,8 @@ async fn save(
         return Ok(None);
     }
     if let Some(person) = person {
-        let repository = std::slice::from_ref(&new.repository.external_id);
-        grants::give(&mut tx, new.connection, person, repository).await?;
+        let repository = &new.repository.external_id;
+        scope::give(&mut tx, new.connection, person, repository).await?;
     }
     if new.reason == Some(polling::APP_HAS_NO_WEBHOOK) {
         polls::links::connection_to_polling(&mut tx, new.connection).await?;

@@ -104,6 +104,40 @@ async fn link_repository_of_an_administrator_keeps_a_grant(pool: PgPool) {
     assert_eq!((grants[0].person, grants[0].lost), (GITHUB_PERSON.0, false));
 }
 
+/// The link of an administrator takes the lost grant of its repository, so the link of another
+/// project to this repository is active again.
+#[sqlx::test(migrations = false)]
+async fn link_repository_starts_the_other_links_of_the_repository(pool: PgPool) {
+    // given
+    let (app, fake) = app_with_fake(pool).await;
+    let first = project(&app, "github").await;
+    insert_link(&app, &first, "octo/app").await;
+    let lost = (9002, "octo-friend");
+    app.insert_grant(&first.connection, "7", lost).await;
+    for update in [
+        "UPDATE vcs_repository_grants SET lost_at = now()",
+        "UPDATE repository_links
+         SET state = 'needs_attention', state_reason = 'REPOSITORY_NOT_VISIBLE'",
+    ] {
+        sqlx::query(update).execute(&app.pool).await.unwrap();
+    }
+    let second = app.create_project(first.owner, "Web").await.unwrap();
+    let second = text(&second.id).to_owned();
+    let permissions = serde_json::json!({ "contents": "read", "metadata": "read" });
+    fake.answer_github_install(42, "octo", permissions, &REPOSITORIES);
+    fake.answer_github_app_hook(true);
+
+    // when
+    let linked = app.link_repository(first.owner, &second, &first.connection, "7");
+    let linked = linked.await;
+
+    // then
+    assert!(linked.is_ok(), "{linked:?}");
+    let grants = app.grants_of(&first.connection).await;
+    assert_eq!((grants[0].person, grants[0].lost), (GITHUB_PERSON.0, false));
+    assert_eq!(app.link_mode(&first.id).await.state, "active");
+}
+
 /// A connection made before the rule still links its linked repositories to another project, and
 /// no other repository.
 #[sqlx::test(migrations = false)]
