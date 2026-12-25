@@ -11,6 +11,7 @@ use scylla_domain::projects::pipeline_files::CheckoutSettings;
 use scylla_extension::Rejection;
 
 use super::{github, gitlab, store};
+use crate::features::integrations::connections::scope;
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::Hidden;
 use crate::Error;
@@ -66,6 +67,15 @@ async fn make(
         let message = format!("the project is now linked to {}", target.full_name);
         return Err(refused("REPOSITORY_CHANGED", message));
     }
+
+    // Check the access of the person who gives the repository.
+    scope::verify(
+        ctx,
+        target.connection,
+        &target.repository_id,
+        &target.full_name,
+    )
+    .await?;
 
     // Get a token that can only read the repository.
     let auth_header = match target.provider {

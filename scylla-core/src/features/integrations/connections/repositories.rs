@@ -1,5 +1,5 @@
-//! The repositories that a connection sees, for the link of a project: the repositories of a
-//! GitHub installation, or the GitLab projects where the service account is Developer or more.
+//! The repositories that a connection sees, for the link of a project: the repositories that a
+//! GitHub connection gives, or the GitLab projects where the service account is Developer or more.
 
 use std::collections::HashMap;
 
@@ -11,6 +11,7 @@ use scylla_domain::projects::ProjectId;
 use super::calls::{github, gitlab};
 use super::checks;
 use super::credentials;
+use super::scope;
 use super::store;
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::ProviderError;
@@ -45,13 +46,8 @@ pub(super) async fn list(
     let failed = |error: ProviderError| credentials::provider_failed(connection.provider, error);
     let mut seen: Vec<Seen> = match connection.provider {
         VcsProvider::GitHub => {
-            let app = credentials::app_of(ctx, connection).await?;
-            let installation = connection
-                .external_id
-                .parse()
-                .map_err(|_| Error::Internal("an installation id is not a number".to_owned()))?;
-            let found = github::repositories(&ctx.clients, &app, installation).await;
-            found.map_err(failed)?.into_iter().map(of_github).collect()
+            let found = scope::repositories(ctx, connection).await?;
+            found.into_iter().map(of_github).collect()
         }
         VcsProvider::GitLab => {
             let token = credentials::gitlab_token(ctx, connection.id).await?;

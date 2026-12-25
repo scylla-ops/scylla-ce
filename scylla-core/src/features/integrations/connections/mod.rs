@@ -2,6 +2,7 @@
 //! GitHub App, the token of a GitLab service account, the counts of the webhook deliveries, and
 //! the credentials and the scope of a connection that the other parts of the integration use.
 
+mod access;
 pub(crate) mod calls;
 pub(crate) mod checks;
 mod choices;
@@ -13,6 +14,7 @@ mod mount;
 mod person;
 mod redirects;
 mod repositories;
+pub(crate) mod scope;
 mod service;
 mod setup_grpc;
 mod stats;

@@ -2,7 +2,7 @@
 //! the webhook of the GitHub App or of a GitLab project, then the row of the link.
 
 use scylla_domain::identity::actors::ActorId;
-use scylla_domain::integrations::connections::{DeliveryMode, VcsConnection};
+use scylla_domain::integrations::connections::{DeliveryMode, GitHubPerson, VcsConnection};
 use scylla_domain::integrations::links::GitLabRole;
 use scylla_domain::integrations::VcsProvider;
 use scylla_domain::projects::ProjectId;
@@ -11,7 +11,8 @@ use scylla_extension::Rejection;
 use super::calls::{github, gitlab};
 use super::service;
 use super::store::{self, Linked, NewLink, Repository};
-use crate::features::integrations::connections::calls::github as connections_github;
+use crate::features::integrations::connections::scope::{self, not_visible};
+use crate::features::integrations::connections::store::grants;
 use crate::features::integrations::connections::{checks, credentials};
 use crate::features::integrations::polling::{self, store as polls};
 use crate::features::integrations::IntegrationContext;
@@ -40,6 +41,8 @@ struct Found {
     hook: Option<(String, Hidden)>,
     /// The reason of the delivery mode, or `None`.
     reason: Option<&'static str>,
+    /// The administrator of the GitHub account who gives the repository, or `None`.
+    person: Option<GitHubPerson>,
 }
 
 /// Links a project to a repository of a connection of its workspace. A project with a link gives
@@ -93,7 +96,7 @@ pub(super) async fn link(
     };
 
     // A failed save, or a link that another call made first, removes the new webhook.
-    let linked = match save(ctx, &new).await {
+    let linked = match save(ctx, &new, found.person.as_ref()).await {
         Ok(Some(linked)) => linked,
         failed => {
             if let Some((hook, _)) = &found.hook {
@@ -115,12 +118,21 @@ pub(super) async fn link(
     Ok(linked)
 }
 
-/// Inserts a link, and reads it back. Returns `None` when the project has a link. A link of a
-/// GitHub App with no webhook moves its connection to the polling mode too.
-async fn save(ctx: &IntegrationContext, new: &NewLink<'_>) -> Result<Option<Linked>, Error> {
+/// Inserts a link with the grant of the person who gives its repository, and reads it back.
+/// Returns `None` when the project has a link. A link of a GitHub App with no webhook moves its
+/// connection to the polling mode too.
+async fn save(
+    ctx: &IntegrationContext,
+    new: &NewLink<'_>,
+    person: Option<&GitHubPerson>,
+) -> Result<Option<Linked>, Error> {
     let mut tx = ctx.pool.begin().await?;
     if !store::insert(&mut tx, new).await? {
         return Ok(None);
+    }
+    if let Some(person) = person {
+        let repository = std::slice::from_ref(&new.repository.external_id);
+        grants::give(&mut tx, new.connection, person, repository).await?;
     }
     if new.reason == Some(polling::APP_HAS_NO_WEBHOOK) {
         polls::links::connection_to_polling(&mut tx, new.connection).await?;
@@ -130,29 +142,18 @@ async fn save(ctx: &IntegrationContext, new: &NewLink<'_>) -> Result<Option<Link
     Ok(linked)
 }
 
-/// Finds a repository of a GitHub installation. The link polls at once when the App has no
+/// Finds a repository that a GitHub connection gives. The link polls at once when the App has no
 /// webhook, else it takes the delivery mode of the connection.
 async fn github(
     ctx: &IntegrationContext,
     connection: &VcsConnection,
     external_id: &str,
 ) -> Result<Found, Error> {
-    // Read the repositories of the installation.
-    let app = credentials::app_of(ctx, connection).await?;
-    let installation = connection
-        .external_id
-        .parse()
-        .map_err(|_| Error::Internal("an installation id is not a number".to_owned()))?;
-    let repositories = connections_github::repositories(&ctx.clients, &app, installation).await;
-    let repositories = repositories.map_err(|error| failed(connection, error))?;
-
-    // Keep the repository of the request.
-    let repository = repositories
-        .into_iter()
-        .find(|repository| repository.id.to_string() == external_id)
-        .ok_or_else(not_visible)?;
+    // Find the repository, and check the access of the person who gives it.
+    let (repository, person) = scope::for_link(ctx, connection, external_id).await?;
 
     // Read the webhook of the App. A failed read keeps the mode of the connection.
+    let app = credentials::app_of(ctx, connection).await?;
     let (delivery_mode, reason) = match github::app_has_webhook(&ctx.clients, &app).await {
         Ok(false) => (DeliveryMode::Polling, Some(polling::APP_HAS_NO_WEBHOOK)),
         Ok(true) => (connection.delivery_mode, None),
@@ -174,6 +175,7 @@ async fn github(
         delivery_mode,
         hook: None,
         reason,
+        person,
     })
 }
 
@@ -220,6 +222,7 @@ async fn gitlab(
         delivery_mode,
         hook,
         reason,
+        person: None,
     })
 }
 
@@ -251,12 +254,6 @@ async fn hook(
 fn already_linked() -> Error {
     let message = "the project has a linked repository: unlink it first";
     Error::Rejected(Rejection::new("REPOSITORY_ALREADY_LINKED", message))
-}
-
-/// The refusal of a repository that the connection cannot see.
-fn not_visible() -> Error {
-    let message = "the connection cannot see this repository";
-    Error::Rejected(Rejection::new("REPOSITORY_NOT_VISIBLE", message))
 }
 
 /// Returns the refusal of a failed call to the provider of a connection.

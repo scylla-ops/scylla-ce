@@ -9,6 +9,7 @@ mod gitlab;
 mod lists;
 mod live;
 mod refs;
+mod scope;
 
 use scylla_core::api::ServeOptions;
 use scylla_domain::identity::actors::ActorId;

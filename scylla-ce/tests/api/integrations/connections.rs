@@ -11,6 +11,7 @@ mod new_projects;
 mod people;
 mod redirects;
 mod reinstall;
+mod scope;
 
 use scylla_core::api::ServeOptions;
 use scylla_testkit::{FakeProvider, TestApp};
