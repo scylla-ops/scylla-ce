@@ -215,6 +215,9 @@ async fn keep(
         Some((id, _)) => (*id, false),
         None => store::upsert_installation(&mut tx, VcsConnectionId::generate(), &values).await?,
     };
+    if taken.is_some() {
+        person::take_over(&mut tx, id, &read.proof).await?;
+    }
     person::record(&mut tx, id, &read.proof).await?;
     let counted = store::find(&mut tx, id).await?;
     if new || taken.is_some() {

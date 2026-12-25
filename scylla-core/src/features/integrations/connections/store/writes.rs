@@ -111,7 +111,8 @@ pub(crate) async fn upsert_installation(
 /// Gives a new installation the connection of the same account and App in the workspace that
 /// stopped (an uninstall, a suspend or a refused call), the newest one first, when no connection
 /// has the new installation. The connection keeps its id, so its links and its reports stay on
-/// it. Returns the id of the connection and its old installation, or `None`.
+/// it, and it loses its administrator. Returns the id of the connection and its old installation,
+/// or `None`.
 pub(crate) async fn take_over(
     tx: &mut Tx<'_>,
     values: &Installation<'_>,
@@ -120,7 +121,8 @@ pub(crate) async fn take_over(
         r#"UPDATE vcs_connections c
            SET external_id = $3, account = $4, account_kind = $5, avatar_url = $6,
                permissions = $7, all_repositories = $8, repository_count = $9, state = $10,
-               state_reason = $11, updated_at = now()
+               state_reason = $11, admin_person_id = NULL, admin_person_login = NULL,
+               updated_at = now()
            FROM (SELECT id, external_id FROM vcs_connections
                  WHERE workspace_id = $1 AND provider = 'github'
                    AND auth_kind = 'app_installation' AND app_id IS NOT DISTINCT FROM $2

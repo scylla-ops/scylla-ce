@@ -152,6 +152,85 @@ async fn a_taken_connection_keeps_the_new_person(pool: PgPool) {
     assert_eq!(app.connection_repositories(&old).await, (1, false));
 }
 
+/// A collaborator who takes over a stopped connection does not get the access of its former
+/// administrator, who still administers the account.
+#[sqlx::test(migrations = false)]
+async fn a_taken_connection_loses_its_administrator(pool: PgPool) {
+    // given
+    let (app, fake) = app_with_fake(pool).await;
+    let owner = app.user().await;
+    let project = app.create_project(owner, "API").await.unwrap();
+    let project = text(&project.id).to_owned();
+    let workspace = app.workspace_of(owner).await;
+    let old = app.insert_github_connection(workspace, owner, 6, "acme");
+    let old = old.await;
+    app.set_connection_admin(&old).await;
+    app.set_connection_state(&old, "disconnected", "APP_UNINSTALLED")
+        .await;
+    fake.replace_github_permission("acme/api", GITHUB_PERSON, "admin");
+
+    // when
+    let mine = [(3, "acme/ops")];
+    let taken = connect_as((&app, &fake), owner, SECOND, &mine).await;
+    let listed = app.list_connection_repositories(owner, &project, &taken, "", 0, "");
+    let listed = listed.await.unwrap().repositories;
+
+    // then
+    assert_eq!(taken, old);
+    assert_eq!(app.connection_admin(&taken).await, None);
+    let names: Vec<&str> = listed
+        .iter()
+        .map(|found| found.full_name.as_str())
+        .collect();
+    assert_eq!(names, ["acme/ops"]);
+}
+
+/// A new installation that takes over a connection from before the rule stops the link of a
+/// repository that the new person cannot access. A person with access to it starts it again.
+#[sqlx::test(migrations = false)]
+async fn a_taken_connection_stops_a_link_with_no_access(pool: PgPool) {
+    // given
+    let (app, fake) = app_with_fake(pool).await;
+    let owner = app.user().await;
+    let workspace = app.workspace_of(owner).await;
+    let old = app.insert_github_connection(workspace, owner, 6, "acme");
+    let old = old.await;
+    let mut projects = Vec::new();
+    for (id, name) in [("1", "acme/api"), ("3", "acme/ops")] {
+        let project = app.create_project(owner, name).await.unwrap();
+        let project = text(&project.id).to_owned();
+        let link = LinkRow {
+            project: &project,
+            connection: &old,
+            external_id: id,
+            full_name: name,
+            default_branch: "main",
+        };
+        app.insert_repository_link(&link).await;
+        projects.push(project);
+    }
+    app.set_connection_state(&old, "disconnected", "APP_UNINSTALLED")
+        .await;
+    let both = (&app, &fake);
+
+    // when
+    connect_as(both, owner, SECOND, &[(3, "acme/ops")]).await;
+    let stopped = app.link_mode(&projects[0]).await;
+    let kept = app.link_mode(&projects[1]).await;
+    connect_as(both, owner, GITHUB_PERSON, &[(1, "acme/api")]).await;
+    let restored = app.link_mode(&projects[0]).await;
+
+    // then
+    assert_eq!(
+        (stopped.state.as_str(), stopped.reason.as_str()),
+        ("needs_attention", "REPOSITORY_NOT_VISIBLE")
+    );
+    assert_eq!(kept.state, "active");
+    assert_eq!(restored.state, "active");
+    let wanted = [grant("1", GITHUB_PERSON, false), grant("3", SECOND, false)];
+    assert_eq!(app.grants_of(&old).await, wanted);
+}
+
 /// A suspended installation gives no list of repositories: a new connect keeps the grants.
 #[sqlx::test(migrations = false)]
 async fn a_suspended_installation_keeps_its_grants(pool: PgPool) {

@@ -87,6 +87,28 @@ pub(crate) async fn give(
     Ok(())
 }
 
+/// Writes a lost grant for each linked repository of a connection that has no grant, in the name of
+/// a person. The other grants stay.
+pub(crate) async fn refuse_unchecked(
+    tx: &mut Tx<'_>,
+    id: VcsConnectionId,
+    person: &GitHubPerson,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "INSERT INTO vcs_repository_grants (connection_id, external_id, person_id, person_login,
+                                            lost_at)
+         SELECT DISTINCT connection_id, external_id, $2::bigint, $3::text, now()
+         FROM repository_links WHERE connection_id = $1
+         ON CONFLICT (connection_id, external_id) DO NOTHING",
+        id.to_db(),
+        person.id,
+        person.login,
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// Notes that a person still has the access of a grant, with their login now.
 pub(crate) async fn confirm(
     tx: &mut Tx<'_>,

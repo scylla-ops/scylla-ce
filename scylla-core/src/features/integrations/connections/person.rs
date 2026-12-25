@@ -84,6 +84,16 @@ async fn administration(
     }
 }
 
+/// Prepares a connection that a new installation took over, before `record`: a linked repository
+/// with no grant needs the access of a person now. The grants of the other people stay.
+pub(super) async fn take_over(
+    tx: &mut Tx<'_>,
+    id: VcsConnectionId,
+    proof: &Proof,
+) -> Result<(), Error> {
+    grants::refuse_unchecked(tx, id, &proof.person).await
+}
+
 /// Keeps the proof of a person on a connection: the administrator of the account, or the grants
 /// of the repositories that the person can access. Then stops and restores the links that the
 /// grants change.
