@@ -7,6 +7,24 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+No migration and no new setting.
+
+### Changed
+
+- The personal workspace of a sign-up with a password now comes when the person verifies the email,
+  with the link of the mail or with a password reset. Its slug comes from the handle, else from the
+  name, as before. An admin that activates the account or sets its email also gives it. The accounts
+  that wait for their check keep their link and their workspace. The accounts of an invitation, of a
+  provider, of an admin, of the command line and of the import get their workspace at once, as before.
+- `SignIn` gives the same answer for each refusal: an account with an email that is not verified no
+  longer gives `EMAIL_NOT_VERIFIED`. With the right password, the server sends a new verify link to
+  this account, at most one each 60 seconds. `LinkPendingIdentity` does not change.
+- For the editions: the hook `AfterSignUp` can run before the user has a workspace.
+
+### Fixed
+
+- Two sign-ups at the same time with one email both succeed, and make one account.
+
 ## [0.8.5] - 2026-12-25
 
 The answers of `VerifyEmail` and `ResetPassword` give the email address that the link went to. The
