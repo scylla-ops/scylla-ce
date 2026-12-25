@@ -10,6 +10,7 @@ use scylla_domain::identity::actors::{Actor, ActorId};
 use scylla_domain::identity::sign_up_source::SignUpSource;
 use scylla_extension::AccessError;
 use sqlx::PgPool;
+use tonic::codegen::http::HeaderMap;
 
 use super::github;
 use super::join::Joined;
@@ -131,7 +132,7 @@ impl Providers {
     }
 
     /// Ends a sign-in or a link with the code of the provider. A link needs the session of the
-    /// same user.
+    /// same user. The hooks of a new user get the headers of the callback.
     pub(super) async fn finish(
         &self,
         slug: &str,
@@ -139,6 +140,7 @@ impl Providers {
         flow: &FlowRow,
         signed_in: Option<ActorId>,
         client: &Client,
+        headers: &HeaderMap,
     ) -> Result<Outcome, Error> {
         // The state must be of this provider.
         let provider = self.provider(slug).await?;
@@ -157,8 +159,9 @@ impl Providers {
             return Ok(Outcome::Linked);
         }
         let (return_to, source) = (&flow.return_to, flow.sign_up_source.as_ref());
-        let joined =
-            join::browser_sign_in(&self.ctx, &provider, identity, return_to, client, source);
+        let joined = join::browser_sign_in(
+            &self.ctx, &provider, identity, return_to, client, source, headers,
+        );
         Ok(match joined.await? {
             Joined::SignedIn(opened) => Outcome::SignedIn(opened),
             Joined::Waits(token) => Outcome::Waits(token),

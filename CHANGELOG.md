@@ -12,6 +12,11 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 - The answers of `VerifyEmail` and `ResetPassword` give the email address that the link went to, so
   that the web app opens its sign-in page with the address in the field. A link that is unknown,
   used or expired still gives `INVALID_ARGUMENT`, and no address.
+- For the editions: the hook `AfterSignUp` follows each account that a person makes, in the
+  transaction of the sign-up. It reads the headers and the cookies of the request. An error of a
+  hook never stops a sign-up.
+- For the editions: `EditionBuilder::http` adds public HTTP routes on the port of the server. Each
+  request has the IP address of the client (`ClientIp`), and its log line has none.
 
 ## [0.8.4] - 2026-12-25
 

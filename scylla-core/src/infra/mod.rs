@@ -7,7 +7,7 @@ pub mod dev_keys;
 pub(crate) mod download;
 pub mod logs;
 pub mod mail;
-pub(crate) mod rates;
+pub mod rates;
 pub mod secret;
 pub mod tls;
 pub mod vcs;

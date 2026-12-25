@@ -10,8 +10,9 @@ use scylla_domain::tenancy::invitations::Invitation;
 use scylla_domain::tenancy::slugs::Slug;
 use scylla_domain::tenancy::workspaces::{NewSlug, NewWorkspace};
 use scylla_domain::Name;
-use scylla_extension::{Rejection, Tx};
+use scylla_extension::{Rejection, SignUpContext, Tx};
 use sqlx::PgPool;
+use tonic::codegen::http::HeaderMap;
 
 use super::credentials::verify_password;
 use super::one_time::{self, Purpose};
@@ -40,6 +41,8 @@ pub(super) struct SignUp {
     pub(super) accepted_terms: Option<String>,
     /// The link of the public site that brought the person, if it is known.
     pub(super) source: Option<SignUpSource>,
+    /// The headers of the request, for the hooks of an edition.
+    pub(super) headers: HeaderMap,
 }
 
 /// Creates a user, with its email, its handle, its password and its personal workspace. A known
@@ -172,6 +175,8 @@ pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), E
     if let Some(source) = &input.source {
         store::set_sign_up_source(&mut tx, actor.id, source).await?;
     }
+    let signed_up = SignUpContext::new(actor.id, input.headers);
+    ctx.hooks.after_sign_up(&mut tx, &signed_up).await;
     if invitation.is_none() {
         let email = new.email.as_str();
         let token = one_time::create(&mut tx, Purpose::VerifyEmail, actor.id, email).await?;

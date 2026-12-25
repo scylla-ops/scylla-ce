@@ -13,6 +13,17 @@ pub enum HookError {
     Database(#[from] sqlx::Error),
 }
 
+impl HookError {
+    /// Returns the SQLSTATE of an error of the database. It is safe in a log: the text of the error
+    /// can hold a value of the request.
+    pub fn sqlstate(&self) -> Option<String> {
+        match self {
+            Self::Database(sqlx::Error::Database(error)) => error.code().map(Into::into),
+            _ => None,
+        }
+    }
+}
+
 /// A refusal, sent as `FAILED_PRECONDITION` with a `google.rpc.ErrorInfo` detail.
 #[derive(Debug)]
 pub struct Rejection {

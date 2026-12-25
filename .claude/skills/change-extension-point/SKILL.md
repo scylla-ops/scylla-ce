@@ -22,6 +22,12 @@ The contract is `scylla-extension`. Each change there is a change to the API for
 3. Call the run method in each core service of the operation: `before_` before the store write, `after_` after it, both before the commit.
 4. Core unit tests with a recording hook: it gets the call, the order holds, a refusal rolls back.
 
+A hook that must never stop the write (`AfterSignUp`) runs in a savepoint, its run method returns nothing, and an error goes to the log with its SQLSTATE only.
+
+## HTTP routes
+
+An edition adds routes with `EditionBuilder::http(|ctx| Router)`. The router gets the `ServiceContext`, has no fallback, and uses no path of the core. The routes are public: each one checks its caller, its size and its rate (`scylla_core::infra::rates::Rates`). `Extension<ClientIp>` gives the IP address of the client. The log line of these routes has no IP address.
+
 ## A background task
 
 An edition adds a task with `EditionBuilder::task(name, every, Arc<dyn Task>)`. The server runs it at its start, then at each period, until its stop. `Task::run` gets a `TaskContext` (the pool), begins and commits its own transactions, and returns a `TaskError`: the server logs it with the name of the task. A new value for the tasks is a new field of `TaskContext`.

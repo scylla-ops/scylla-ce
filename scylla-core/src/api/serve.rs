@@ -16,6 +16,7 @@ use tonic::transport::{Identity, Server, ServerTlsConfig};
 use tonic_health::ServingStatus;
 use tonic_web::GrpcWebLayer;
 
+use super::edition_routes;
 use super::request_log::RequestLog;
 use crate::access::{Access, OperationLayer};
 use crate::features::identity::accounts::{self, AccountContext, AccountSettings};
@@ -238,6 +239,8 @@ pub async fn serve(
     let webhooks = Webhooks::new(&vcs);
     let notifier: Arc<dyn Notifier> = Arc::new(PgNotifier { pool: pool.clone() });
     edition.add_services(&mut routes, &pool, &gate, &notifier, &options.runner_image);
+    let edition_routes = edition.http_routes(&pool, &gate, &notifier, &options.runner_image);
+    let edition_routes = edition_routes::with_layers(edition_routes, ctx.settings.trust_forwarded);
 
     // Log the calls inside gRPC-Web, then add the browser routes and the JSON gateway.
     let grpc = routes
@@ -253,6 +256,7 @@ pub async fn serve(
         .merge(webhook::router(webhooks).layer(log))
         .merge(install.layer(log))
         .merge(vcs_routes.layer(log))
+        .merge(edition_routes)
         .merge(gateway);
 
     // Serve the web app for each other GET: the folder of the settings, or the files of the binary.
