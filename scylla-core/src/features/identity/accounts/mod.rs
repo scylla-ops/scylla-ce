@@ -22,7 +22,7 @@ mod verification;
 pub(crate) use avatar::keep_photo;
 pub use context::{AccountContext, AccountSettings};
 pub(crate) use convert::{profile_change, session};
-pub(crate) use credentials::verify_password;
+pub(crate) use credentials::{verify_password, Checked};
 pub(crate) use deletion::delete_user;
 pub(crate) use grpc::{cookie_origin_is_allowed, deliver, server as account_server, to_proto};
 pub(crate) use manage::{change_profile, get_user, list_users, revoke_sessions};

@@ -1,6 +1,7 @@
 //! A new link to verify an email, for an account that waits for the check of its email: on
-//! request, and at a new sign-up with its email. At most one link each `COOLDOWN` for one account,
-//! and a rate limit of the requests for each IP address and each email.
+//! request, at a new sign-up with its email, and at a sign-in with its password. At most one link
+//! each `COOLDOWN` for one account, and a rate limit of the requests for each IP address and each
+//! email.
 
 use std::net::IpAddr;
 use std::time::Duration;
@@ -64,6 +65,30 @@ pub(super) fn request_link(ctx: &AccountContext, email: Email) {
                     send_link(&ctx, account.user, email.as_str()).await
                 }
                 _ => Ok(()),
+            }
+        };
+        if let Err(error) = sent.await {
+            tracing::warn!(%error, "a link to verify an email was not made");
+        }
+    };
+    tokio::spawn(task.in_current_span());
+}
+
+/// Sends a new link to the primary email of a user that waits for its check in a task, so the time
+/// of the answer does not tell that the account waits. An error goes to the log only.
+pub(super) fn send_link_to(ctx: &AccountContext, user: ActorId) {
+    let ctx = ctx.clone();
+    let task = async move {
+        let sent = async {
+            // Read the primary email of the user.
+            let mut tx = ctx.pool.begin().await?;
+            let found = store::find_user(&mut tx, user).await?;
+            tx.commit().await?;
+
+            // Send the link to this email.
+            match found.and_then(|found| found.email) {
+                Some(email) => send_link(&ctx, user, &email).await,
+                None => Ok(()),
             }
         };
         if let Err(error) = sent.await {

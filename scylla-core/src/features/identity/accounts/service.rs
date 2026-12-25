@@ -12,7 +12,7 @@ use scylla_extension::{Rejection, SignUpContext, Tx};
 use sqlx::PgPool;
 use tonic::codegen::http::HeaderMap;
 
-use super::credentials::verify_password;
+use super::credentials::{self, verify_password, Checked};
 use super::one_time::{self, Purpose};
 use super::{mails, password, personal, store, verification, AccountContext};
 use crate::features::identity::sessions::{self, Client, Opened};
@@ -201,7 +201,8 @@ pub(super) async fn verify_email(ctx: &AccountContext, token: &str) -> Result<St
     Ok(redeemed.email)
 }
 
-/// Checks an email or a handle and a password, and opens a session.
+/// Checks an email or a handle and a password, and opens a session. An account that waits for the
+/// check of its email gets the same refusal as a wrong password, and a new link by mail.
 pub(super) async fn sign_in(
     ctx: &AccountContext,
     identifier: String,
@@ -209,7 +210,13 @@ pub(super) async fn sign_in(
     client: &Client,
 ) -> Result<(Actor, Opened), Error> {
     let masked = mask_identifier(&identifier);
-    let user = verify_password(ctx, identifier, &masked, password).await?;
+    let user = match verify_password(ctx, identifier, &masked, password).await? {
+        Checked::Active(user) => user,
+        Checked::Waiting(user) => {
+            verification::send_link_to(ctx, user);
+            return Err(credentials::invalid());
+        }
+    };
     let mut tx = ctx.pool.begin().await?;
     store::record_sign_in(&mut tx, user).await?;
     let methods = ["password".to_owned()];
