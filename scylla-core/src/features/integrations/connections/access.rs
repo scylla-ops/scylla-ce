@@ -66,8 +66,9 @@ pub(super) async fn ask(
     })
 }
 
-/// Reads the permission of the login of a person. When the answer is not about this person, reads
-/// their login now, and tries one more time with a new one.
+/// Reads the permission of the login of a person. A level that GitHub does not document does not
+/// tell the access. When the answer is not about this person, reads their login now, and tries one
+/// more time with a new one.
 async fn read(
     ctx: &IntegrationContext,
     token: &Hidden,
@@ -81,10 +82,11 @@ async fn read(
             Ok(found) if found.person == Some(person.id) => {
                 return Ok(match found.level.as_str() {
                     "none" => Access::Ended,
-                    level => Access::Given {
+                    level @ ("read" | "write" | "admin") => Access::Given {
                         admin: level == "admin",
                         person,
                     },
+                    _ => Access::Unknown,
                 });
             }
             Ok(_) | Err(ProviderError::NotFound) => {}

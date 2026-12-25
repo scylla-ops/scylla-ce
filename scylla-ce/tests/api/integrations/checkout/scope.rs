@@ -13,22 +13,22 @@ use sqlx::PgPool;
 use super::{app_with, github, job_when, linked, Linked};
 
 /// The route of the permission of the person on the repository.
-const PERMISSION: &str = "/repos/octo/app/collaborators/octo-dev/permission";
+pub(super) const PERMISSION: &str = "/repos/octo/app/collaborators/octo-dev/permission";
 
 /// A linked project whose repository comes from the access of a person.
-struct Setup {
+pub(super) struct Setup {
     /// The server.
-    app: TestApp,
+    pub(super) app: TestApp,
     /// The fake GitHub.
-    fake: FakeProvider,
+    pub(super) fake: FakeProvider,
     /// The project.
-    linked: Linked,
+    pub(super) linked: Linked,
     /// The connection.
-    connection: String,
+    pub(super) connection: String,
 }
 
 /// Makes a project linked to `octo/app`, with the grant of `GITHUB_PERSON`.
-async fn setup(pool: PgPool) -> Setup {
+pub(super) async fn setup(pool: PgPool) -> Setup {
     let fake = FakeProvider::start().await;
     github(&fake);
     let app = app_with(pool, &fake).await;
@@ -49,7 +49,7 @@ async fn setup(pool: PgPool) -> Setup {
 impl Setup {
     /// Runs a job on the branch `main` with a new runner. Returns its dispatch, or the job when it
     /// failed at its dispatch.
-    async fn run(&self) -> Result<Dispatch, Box<Job>> {
+    pub(super) async fn run(&self) -> Result<Dispatch, Box<Job>> {
         let (app, linked) = (&self.app, &self.linked);
         let main = Kind::Branch("main".to_owned());
         let job = app.run_pipeline_on(linked.owner, &linked.pipeline, main);
@@ -65,12 +65,12 @@ impl Setup {
     }
 
     /// Returns the grant of the repository.
-    async fn grant(&self) -> GrantRow {
+    pub(super) async fn grant(&self) -> GrantRow {
         self.app.grants_of(&self.connection).await.remove(0)
     }
 
     /// Returns the state and the reason of the link.
-    async fn link(&self) -> (String, String) {
+    pub(super) async fn link(&self) -> (String, String) {
         let mode = self.app.link_mode(&self.linked.project).await;
         (mode.state, mode.reason)
     }
@@ -86,7 +86,7 @@ impl Setup {
 }
 
 /// Returns the state of a link that stopped.
-fn stopped() -> (String, String) {
+pub(super) fn stopped() -> (String, String) {
     (
         "needs_attention".to_owned(),
         "REPOSITORY_NOT_VISIBLE".to_owned(),
@@ -94,7 +94,7 @@ fn stopped() -> (String, String) {
 }
 
 /// Returns the state of a link that serves.
-fn active() -> (String, String) {
+pub(super) fn active() -> (String, String) {
     ("active".to_owned(), String::new())
 }
 
@@ -196,6 +196,31 @@ async fn a_checkout_with_no_answer_of_github_keeps_the_link(pool: PgPool) {
     for (status, run, code) in runs {
         assert!(run.is_err(), "{status}: {run:?}");
         assert!(!code, "{status}");
+    }
+    assert!(!setup.grant().await.lost);
+    assert_eq!(setup.link().await, active());
+}
+
+/// A permission level that GitHub does not document does not tell the access: it refuses this
+/// checkout only.
+#[sqlx::test(migrations = false)]
+async fn a_checkout_with_an_unknown_level_is_refused(pool: PgPool) {
+    // given
+    let setup = setup(pool).await;
+
+    // when
+    let mut runs = Vec::new();
+    for level in ["", "other"] {
+        setup
+            .fake
+            .replace_github_permission("octo/app", GITHUB_PERSON, level);
+        runs.push((level, setup.run().await, setup.asked_for_code()));
+    }
+
+    // then
+    for (level, run, code) in runs {
+        assert!(run.is_err(), "{level:?}: {run:?}");
+        assert!(!code, "{level:?}");
     }
     assert!(!setup.grant().await.lost);
     assert_eq!(setup.link().await, active());
