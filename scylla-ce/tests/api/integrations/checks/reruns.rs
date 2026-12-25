@@ -144,3 +144,62 @@ async fn a_rerun_request_skips_a_check_that_cannot_run_again(pool: PgPool) {
         "{deliveries:?}"
     );
 }
+
+/// A re-run that a person asks for on GitHub starts no run when the person who gives the repository
+/// lost the access.
+#[sqlx::test(migrations = false)]
+async fn a_rerequested_check_run_stops_with_the_access_of_the_person(pool: PgPool) {
+    // given
+    let fake = FakeProvider::start().await;
+    let app = app_with(pool, &fake).await;
+    let linked = linked(&app).await;
+    let job = run_on_main(&app, &linked).await;
+    app.cancel_job(linked.owner, &job).await.unwrap();
+    app.wait_for_sent_state(linked.owner, &job, "cancelled")
+        .await;
+    app.insert_old_grant(&fake, &linked.project, "none").await;
+
+    // when
+    let body = rerequested("check_run", SHA, Some(&job));
+    post_github(&app, "check_run", "d-lost", &body).await;
+
+    // then
+    let jobs = app
+        .list_pipeline_jobs(linked.owner, &linked.pipeline, 10, "")
+        .await
+        .unwrap()
+        .jobs;
+    assert_eq!(jobs.len(), 1);
+    let link = app.link_mode(&linked.project).await;
+    assert_eq!(link.reason, "REPOSITORY_NOT_VISIBLE");
+}
+
+/// A failure of GitHub at a re-run does not lose the request: the check of the access runs again after
+/// a wait, and the new run starts.
+#[sqlx::test(migrations = false)]
+async fn a_rerequested_check_run_starts_after_a_failed_check(pool: PgPool) {
+    // given
+    let fake = FakeProvider::start().await;
+    let app = app_with(pool, &fake).await;
+    let linked = linked(&app).await;
+    let job = run_on_main(&app, &linked).await;
+    app.cancel_job(linked.owner, &job).await.unwrap();
+    app.wait_for_sent_state(linked.owner, &job, "cancelled")
+        .await;
+    app.insert_old_grant(&fake, &linked.project, "read").await;
+    fake.refuse_github_permission_once("octo/app", 502);
+
+    // when
+    let body = rerequested("check_run", SHA, Some(&job));
+    post_github(&app, "check_run", "d-failed", &body).await;
+
+    // then
+    let jobs = app
+        .list_pipeline_jobs(linked.owner, &linked.pipeline, 10, "")
+        .await
+        .unwrap()
+        .jobs;
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(text(&jobs[0].rerun_of), job);
+    assert_eq!(app.deliveries().await[0].error, "");
+}

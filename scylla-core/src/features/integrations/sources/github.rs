@@ -10,6 +10,7 @@ use serde::Deserialize;
 use super::commits::{Commit, Failure};
 use super::store::Target;
 use crate::features::integrations::connections::credentials;
+use crate::features::integrations::connections::scope::{self, Age};
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::{Auth, GitHubApp, Hidden, ProviderError, TokenScope};
 use crate::Error;
@@ -108,12 +109,16 @@ pub(super) async fn changed_paths(
 }
 
 /// Returns a token of the installation of a connection for its repository, with the `read`
-/// access of one permission.
+/// access of one permission, after a check of the access of the person who gives the repository.
 async fn token(
     ctx: &IntegrationContext,
     target: &Target,
     permission: &str,
 ) -> Result<Token, Failure> {
+    // Check the access of the person who gives the repository.
+    let (id, name) = (&target.repository_id, &target.full_name);
+    scope::verify(ctx, target.connection, id, name, Age::Recent).await?;
+
     // Take the App of the connection: the App of the settings, else the App of the instance.
     let source = credentials::github_app(ctx).await?;
     let app = match source {

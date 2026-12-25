@@ -1,6 +1,6 @@
 //! The tests of a new link to verify an email: at a new sign-up with the email of an account that
-//! waits for its check, on request with `ResendVerificationEmail` and its rate limits, and the
-//! sender of the mails that the sign-in page shows.
+//! waits for its check, at a sign-in with its password, on request with `ResendVerificationEmail`
+//! and its rate limits, and the sender of the mails that the sign-in page shows.
 
 use scylla_core::SignUpMode;
 use scylla_domain::identity::actors::ActorId;
@@ -8,7 +8,7 @@ use scylla_testkit::TestApp;
 use sqlx::PgPool;
 use tonic::Code;
 
-use crate::identity::accounts::{app_in, assert_refused, PASSWORD};
+use crate::identity::accounts::{app_in, PASSWORD};
 use crate::identity::mails::{end_cooldown, SETTLE};
 use crate::{app, assert_code, assert_invalid_field};
 
@@ -53,6 +53,37 @@ async fn sign_up_again_sends_a_new_link_to_a_pending_account(pool: PgPool) {
         app.sign_in(email, OTHER_PASSWORD).await,
         Code::Unauthenticated,
     );
+    assert!(app.sign_in(email, PASSWORD).await.is_ok());
+}
+
+/// A sign-in with the password of a pending account sends a new link, at most one each minute. A
+/// wrong password sends none.
+#[sqlx::test(migrations = false)]
+async fn sign_in_sends_a_new_link_to_a_pending_account(pool: PgPool) {
+    // given
+    let app = app_in(pool, SignUpMode::Open).await;
+    let email = "sia@example.com";
+    app.sign_up(email, PASSWORD, "").await.unwrap();
+    let user = user_of(&app, email).await;
+
+    // when
+    let soon = app.sign_in(email, PASSWORD).await;
+    tokio::time::sleep(SETTLE).await;
+    end_cooldown(&app, user).await;
+    let wrong = app.sign_in(email, OTHER_PASSWORD).await;
+    tokio::time::sleep(SETTLE).await;
+    let skipped = app.mails.to(email).await.len();
+    let later = app.sign_in(email, PASSWORD).await;
+    let mails = app.mails.wait(email, 2).await;
+    let token = app.mails.token(email, "verify-email").await;
+    let verified = app.verify_email(&token).await;
+
+    // then
+    for refused in [soon, wrong, later] {
+        assert_code(refused, Code::Unauthenticated);
+    }
+    assert_eq!((skipped, mails.len()), (1, 2));
+    assert!(verified.is_ok(), "{verified:?}");
     assert!(app.sign_in(email, PASSWORD).await.is_ok());
 }
 
@@ -102,7 +133,7 @@ async fn verify_email_refuses_an_expired_link(pool: PgPool) {
 
     // then
     assert_invalid_field(&expired.unwrap_err(), "token");
-    assert_refused(app.sign_in(email, PASSWORD).await, "EMAIL_NOT_VERIFIED");
+    assert_code(app.sign_in(email, PASSWORD).await, Code::Unauthenticated);
 }
 
 /// The server sends at most one link each minute for one account.

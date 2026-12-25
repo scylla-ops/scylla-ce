@@ -12,7 +12,8 @@ use super::pending_store::{self, NewPendingLink};
 use super::picture_store;
 use super::store::{self, ProviderRow};
 use crate::features::identity::accounts::{
-    self, cookie_origin_is_allowed, mails, refused, verify_password, AccountContext, EmailAccount,
+    self, cookie_origin_is_allowed, mails, refused, verify_password, AccountContext, Checked,
+    EmailAccount,
 };
 use crate::features::identity::sessions::{self, cookie, Client, Opened};
 use crate::features::notifications::{self, kinds};
@@ -118,7 +119,9 @@ pub(crate) async fn read(ctx: &AccountContext, token: &str) -> Result<PendingVie
 }
 
 /// Links the identity to its account with the password of the account, and opens a session. A
-/// wrong password counts for the lockout of a sign-in, and the link still waits.
+/// wrong password counts for the lockout of a sign-in, and the link still waits. An account that
+/// waits for the check of its email gives `EMAIL_NOT_VERIFIED`: the provider proved the email of the
+/// caller.
 pub(crate) async fn link_with_password(
     ctx: &AccountContext,
     token: &str,
@@ -133,8 +136,11 @@ pub(crate) async fn link_with_password(
     let row = row.ok_or(Error::NotFound("pending link"))?;
     let user = row.user;
     match verify_password(ctx, row.email.clone(), &user.to_string(), password).await {
-        Ok(owner) if owner == user => {}
-        Ok(_) | Err(Error::Access(AccessError::Unauthenticated(_))) => {
+        Ok(Checked::Active(owner)) if owner == user => {}
+        Ok(Checked::Waiting(_)) => {
+            return Err(refused("EMAIL_NOT_VERIFIED", "verify your email first"));
+        }
+        Ok(Checked::Active(_)) | Err(Error::Access(AccessError::Unauthenticated(_))) => {
             return Err(refused("WRONG_PASSWORD", "the password is not valid"));
         }
         Err(error) => return Err(error),

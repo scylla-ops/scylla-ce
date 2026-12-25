@@ -7,20 +7,28 @@ use scylla_extension::AccessError;
 use time::OffsetDateTime;
 use tracing::Instrument;
 
-use super::service::refused;
 use super::{mails, password, store, AccountContext};
 use crate::features::notifications::{self, kinds};
 use crate::Error;
 
+/// The user of a right password.
+pub(crate) enum Checked {
+    /// The account is active.
+    Active(ActorId),
+    /// The account waits for the check of its email: the caller must refuse it.
+    Waiting(ActorId),
+}
+
 /// Checks an email or a handle and a password, and returns the user. Each refusal has the same
-/// answer: an identifier that is not valid, an unknown one, and a wrong password. A locked account
-/// is not checked. `label` names the attempt in the log, and it is never the plain identifier.
+/// answer: an identifier that is not valid, an unknown one, a wrong password, and a disabled
+/// account. A locked account is not checked. `label` names the attempt in the log, and it is never
+/// the plain identifier.
 pub(crate) async fn verify_password(
     ctx: &AccountContext,
     identifier: String,
     label: &str,
     password: String,
-) -> Result<ActorId, Error> {
+) -> Result<Checked, Error> {
     // Read the credentials, and check the password even for an unknown identifier.
     let credentials = match Identifier::parse(identifier) {
         Ok(identifier) => {
@@ -65,12 +73,12 @@ pub(crate) async fn verify_password(
         }
     };
 
-    // Refuse an account that is not active.
+    // Refuse a disabled account, and tell the caller if the account waits.
     match credentials.status {
-        UserStatus::Active => Ok(credentials.user),
+        UserStatus::Active => Ok(Checked::Active(credentials.user)),
         UserStatus::Pending => {
             failed(label, "not_verified");
-            Err(refused("EMAIL_NOT_VERIFIED", "verify your email first"))
+            Ok(Checked::Waiting(credentials.user))
         }
         UserStatus::Disabled => {
             failed(label, "disabled");
@@ -106,6 +114,6 @@ fn failed(identifier: &str, reason: &'static str) {
 }
 
 /// The answer of each refused password check.
-fn invalid() -> Error {
+pub(super) fn invalid() -> Error {
     AccessError::Unauthenticated("invalid identifier or password".to_owned()).into()
 }

@@ -5,7 +5,7 @@ use scylla_extension::{EditionBuilder, Plugin};
 
 use super::reports::notices;
 
-/// Adds the kinds `vcs.connection_broken` and `vcs.token_expiring`.
+/// Adds the kinds `vcs.connection_broken`, `vcs.token_expiring` and `vcs.access_unproved`.
 pub(crate) struct Integrations;
 
 impl Plugin for Integrations {

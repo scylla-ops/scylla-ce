@@ -81,23 +81,14 @@ pub(crate) async fn clear_admin(
     Ok(())
 }
 
-/// Counts the repositories that a connection with no administrator gives: those with a grant, and
-/// those linked with no grant. A connection with an administrator does not change.
+/// Counts the repositories that a connection with no administrator gives: those with a grant that is
+/// not lost. A connection with an administrator does not change.
 pub(crate) async fn count_limited(tx: &mut Tx<'_>, id: VcsConnectionId) -> Result<(), Error> {
     sqlx::query!(
         "UPDATE vcs_connections c
          SET all_repositories = false, updated_at = now(),
-             repository_count = (
-                 SELECT count(*) FROM (
-                     SELECT external_id FROM vcs_repository_grants
-                     WHERE connection_id = $1 AND lost_at IS NULL
-                     UNION
-                     SELECT l.external_id FROM repository_links l
-                     WHERE l.connection_id = $1
-                       AND NOT EXISTS (SELECT 1 FROM vcs_repository_grants g
-                                       WHERE g.connection_id = $1
-                                         AND g.external_id = l.external_id)
-                 ) given)
+             repository_count = (SELECT count(*) FROM vcs_repository_grants
+                                 WHERE connection_id = $1 AND lost_at IS NULL)
          WHERE c.id = $1 AND c.admin_person_id IS NULL",
         id.to_db(),
     )

@@ -8,6 +8,7 @@ use scylla_domain::integrations::apps::VcsAppId;
 use scylla_domain::integrations::connections::{VcsConnection, VcsConnectionId};
 use scylla_domain::integrations::VcsProvider;
 use scylla_extension::Rejection;
+use time::{Duration, OffsetDateTime};
 
 use crate::features::integrations::apps::store as apps;
 use crate::features::integrations::apps::store::SealedApp;
@@ -17,6 +18,9 @@ use crate::infra::vcs::{GitHubApp, GitHubAppSettings, Hidden, ProviderError};
 use crate::Error;
 
 use super::store;
+
+/// The detail of a refusal with the end of a limit of a provider, in seconds since 1970.
+const RETRY_AT: &str = "retry_at";
 
 /// The GitHub App that a connection uses, and its row when it is the App of the instance.
 pub(crate) struct AppSource {
@@ -91,7 +95,8 @@ pub(crate) fn app_missing() -> Error {
 }
 
 /// Returns the refusal of a failed call to a provider: `PROVIDER_REFUSED` when the provider
-/// refused the credentials, else `PROVIDER_UNAVAILABLE`, with the end of a limit.
+/// refused the credentials, else `PROVIDER_UNAVAILABLE`, with the end of a limit in whole seconds,
+/// rounded up.
 pub(crate) fn provider_failed(provider: VcsProvider, error: ProviderError) -> Error {
     let name = match provider {
         VcsProvider::GitHub => "GitHub",
@@ -102,13 +107,25 @@ pub(crate) fn provider_failed(provider: VcsProvider, error: ProviderError) -> Er
         ProviderError::Unauthorized | ProviderError::Forbidden | ProviderError::NotFound => {
             Rejection::new("PROVIDER_REFUSED", message)
         }
-        ProviderError::RateLimited(until) => Rejection::new("PROVIDER_UNAVAILABLE", message)
-            .detail("retry_at", until.unix_timestamp()),
+        ProviderError::RateLimited(until) => {
+            let until = until + Duration::nanoseconds(999_999_999);
+            Rejection::new("PROVIDER_UNAVAILABLE", message).detail(RETRY_AT, until.unix_timestamp())
+        }
         ProviderError::Invalid(_) | ProviderError::Transient(_) => {
             Rejection::new("PROVIDER_UNAVAILABLE", message)
         }
     };
     Error::Rejected(rejection)
+}
+
+/// Returns the end of the limit of a refusal of `provider_failed`, or `None` for another error.
+pub(crate) fn limit_of(error: &Error) -> Option<OffsetDateTime> {
+    let Error::Rejected(refusal) = error else {
+        return None;
+    };
+    let mut details = refusal.details.iter();
+    let (_, until) = details.find(|(key, _)| *key == RETRY_AT)?;
+    OffsetDateTime::from_unix_timestamp(until.parse().ok()?).ok()
 }
 
 /// Opens the secrets of the App of the instance with the id of its row, and makes the App.

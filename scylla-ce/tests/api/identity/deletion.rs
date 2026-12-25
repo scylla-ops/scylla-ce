@@ -1,7 +1,9 @@
 //! The tests of the deletion of an account: its rows, its empty workspaces, its ownerships and
 //! its roles go, its actor stays, and the last owner of a workspace with content stays.
 
+use scylla_core::SignUpMode;
 use scylla_domain::authz::Object;
+use scylla_domain::identity::actors::ActorId;
 use scylla_domain::tenancy::workspaces::{Workspace, WorkspaceId};
 use scylla_extension::Gate;
 use scylla_testkit::{text, Role, TestApp};
@@ -9,7 +11,7 @@ use sqlx::PgPool;
 use tonic::{Code, Status};
 use tonic_types::StatusExt;
 
-use crate::identity::accounts::{assert_refused, PASSWORD};
+use crate::identity::accounts::{app_in, assert_refused, PASSWORD};
 use crate::{app, assert_code, assert_invalid_field};
 
 /// Signs in a user with a password, and returns its access token.
@@ -212,4 +214,31 @@ async fn delete_user_keeps_a_workspace_that_the_user_left(pool: PgPool) {
     assert!(deleted.is_ok(), "{deleted:?}");
     assert!(exists(&app, team).await);
     assert_eq!(app.owner_count(team).await, 1);
+}
+
+/// An admin deletes an account that waits for the check of its email, and the email can sign up
+/// again.
+#[sqlx::test(migrations = false)]
+async fn delete_user_removes_a_waiting_account(pool: PgPool) {
+    // given
+    let app = app_in(pool, SignUpMode::Open).await;
+    let admin = app.admin().await;
+    let email = "ida@example.com";
+    app.sign_up(email, PASSWORD, "").await.unwrap();
+    let user =
+        sqlx::query_scalar("SELECT user_id FROM user_emails WHERE email = 'ida@example.com'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+
+    // when
+    let user = ActorId::from_db(user).to_string();
+    let deleted = app.delete_user(admin, &user).await;
+    app.sign_up(email, PASSWORD, "").await.unwrap();
+    let mails = app.mails.wait(email, 2).await;
+
+    // then
+    assert!(deleted.is_ok(), "{deleted:?}");
+    assert_code(app.get_user(admin, &user).await, Code::NotFound);
+    assert!(mails.iter().all(|mail| mail.subject == "Verify your email"));
 }

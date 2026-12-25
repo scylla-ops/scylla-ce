@@ -105,3 +105,34 @@ async fn set_merge_block_needs_the_github_app(pool: PgPool) {
     assert_reason(refused, "APP_MISSING");
     assert_eq!(listed.unwrap()[0].state, MergeBlockState::Off as i32);
 }
+
+/// The rule of a repository whose person lost the access does not change on GitHub, and the link
+/// stops. A rule that is on keeps its state in the list.
+#[sqlx::test(migrations = false)]
+async fn a_merge_rule_stops_with_the_access_of_the_person(pool: PgPool) {
+    // given
+    let (app, fake) = app_with_fake(pool).await;
+    let linked = linked(&app, "github").await;
+    fake.answer_github_rules_token(42);
+    fake.answer_github_rulesets("octo/app", 99);
+    let (project, pipeline) = (&linked.project, Some(linked.pipeline.as_str()));
+    let on = app.set_merge_block(linked.owner, project, pipeline, true);
+    on.await.unwrap();
+    app.insert_old_grant(&fake, project, "none").await;
+    let calls = fake.requests_to("GET", "/repos/octo/app/rulesets/99").len();
+
+    // when
+    let refused = app.set_merge_block(linked.owner, project, pipeline, false);
+    let refused = refused.await;
+    let listed = app.list_merge_blocks(linked.owner, project).await.unwrap();
+
+    // then
+    assert_reason(refused, "REPOSITORY_NOT_VISIBLE");
+    let deleted = fake.requests_to("DELETE", "/repos/octo/app/rulesets/99");
+    assert!(deleted.is_empty(), "{deleted:?}");
+    let read = fake.requests_to("GET", "/repos/octo/app/rulesets/99");
+    assert_eq!(read.len(), calls);
+    assert_eq!(listed[0].state, MergeBlockState::On as i32);
+    let link = app.link_mode(project).await;
+    assert_eq!(link.reason, "REPOSITORY_NOT_VISIBLE");
+}

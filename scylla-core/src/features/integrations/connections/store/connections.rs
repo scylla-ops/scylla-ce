@@ -29,6 +29,18 @@ pub(crate) async fn find(tx: &mut Tx<'_>, id: VcsConnectionId) -> Result<Option<
     row.map(Row::into_counted).transpose()
 }
 
+/// Locks a connection until the end of the transaction. A transaction that changes a connection and
+/// the grants of its repositories takes this lock first, so two of them never wait for each other.
+pub(crate) async fn lock(tx: &mut Tx<'_>, id: VcsConnectionId) -> Result<(), Error> {
+    sqlx::query_scalar!(
+        "SELECT id FROM vcs_connections WHERE id = $1 FOR NO KEY UPDATE",
+        id.to_db()
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// Returns the connections of a workspace after the id of the page, oldest first, with one extra
 /// row.
 pub(crate) async fn list(

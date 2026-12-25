@@ -138,8 +138,8 @@ async fn link_repository_starts_the_other_links_of_the_repository(pool: PgPool) 
     assert_eq!(app.link_mode(&first.id).await.state, "active");
 }
 
-/// A connection made before the rule still links its linked repositories to another project, and
-/// no other repository.
+/// A linked repository with no grant links to another project only when a person gives it: the
+/// author of the connection, with the GitHub account of their sign-in.
 #[sqlx::test(migrations = false)]
 async fn link_repository_of_a_connection_with_no_person(pool: PgPool) {
     // given
@@ -158,15 +158,23 @@ async fn link_repository_of_a_connection_with_no_person(pool: PgPool) {
     let permissions = serde_json::json!({ "contents": "read", "metadata": "read" });
     fake.answer_github_install(42, "octo", permissions, &REPOSITORIES);
     fake.answer_github_app_hook(true);
+    let link = |id: &'static str| app.link_repository(first.owner, &second, &connection, id);
 
     // when
-    let refused = app.link_repository(first.owner, &second, &connection, "8");
-    let refused = refused.await;
-    let linked = app.link_repository(first.owner, &second, &connection, "7");
-    let linked = linked.await;
+    let refused = link("7").await;
+    let none = app.get_repository_link(first.owner, &second).await;
+    app.add_github_provider("github", fake.url(), "client", "secret")
+        .await;
+    app.insert_identity("github", first.owner, "9001").await;
+    let other = link("8").await;
+    let linked = link("7").await;
 
     // then
     assert_reason(refused, "REPOSITORY_NOT_VISIBLE");
+    assert_eq!(none.unwrap(), None);
+    assert_reason(other, "REPOSITORY_NOT_VISIBLE");
     assert_eq!(linked.unwrap().full_name, "octo/app");
-    assert!(app.grants_of(&connection).await.is_empty());
+    let grants = app.grants_of(&connection).await;
+    assert_eq!(grants.len(), 1);
+    assert_eq!((grants[0].person, grants[0].lost), (GITHUB_PERSON.0, false));
 }

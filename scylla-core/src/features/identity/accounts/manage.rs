@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use tracing::Instrument;
 
 use super::one_time::{self, Purpose};
-use super::{avatar, deletion, mails, password, refused, store, AccountContext};
+use super::{avatar, deletion, mails, password, personal, refused, store, AccountContext};
 use crate::features::identity::providers::{self, IdentityInfo};
 use crate::features::identity::sessions::{self, Client};
 use crate::features::notifications::{self, kinds};
@@ -34,8 +34,9 @@ pub(crate) async fn list_users(pool: &PgPool, query: ListUsers) -> Result<UserPa
 }
 
 /// Changes the display name, the handle, the avatar, and the email if one is given. A new email
-/// replaces the old one, is verified, and stops each open link of the user. A new image of the
-/// avatar replaces the old one, which goes. Returns the user after the change.
+/// replaces the old one, is verified, and stops each open link of the user. A user that waits
+/// for the check of its email gets its personal workspace. A new image of the avatar replaces the
+/// old one, which goes. Returns the user after the change.
 pub(crate) async fn change_profile(
     pool: &PgPool,
     user: ActorId,
@@ -61,6 +62,7 @@ pub(crate) async fn change_profile(
         {
             return Err(store::email_in_use());
         }
+        personal::give_at_first_proof(&mut tx, user).await?;
         store::replace_email(&mut tx, user, email).await?;
         one_time::cancel_all(&mut tx, user).await?;
         notifications::emit(&mut tx, kinds::about(kinds::EMAIL_CHANGED, user)).await?;

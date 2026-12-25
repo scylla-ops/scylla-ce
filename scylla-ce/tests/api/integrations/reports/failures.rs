@@ -2,7 +2,7 @@
 //! calls, and a refusal that marks the connection and tells the owners and the admins.
 
 use scylla_proto::integrations::v1::{ConnectionState, ReportState};
-use scylla_testkit::{wait_for_requests, FakeProvider, Role};
+use scylla_testkit::{wait_for_requests, FakeProvider, Role, GITHUB_PERSON};
 use serde_json::json;
 use sqlx::PgPool;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -127,4 +127,105 @@ async fn a_refused_call_marks_the_connection_and_tells_the_owners(pool: PgPool) 
     let admin_row = broken(&admin_inbox).expect("a notice for the admin");
     assert_eq!(admin_row.reason, "workspace_admin");
     assert!(broken(&member_inbox).is_none());
+}
+
+/// The end of the access of the person who gives the repository stops the report and the link. The
+/// connection stays active.
+#[sqlx::test(migrations = false)]
+async fn a_lost_access_stops_the_report_and_not_the_connection(pool: PgPool) {
+    // given
+    let fake = FakeProvider::start().await;
+    github(&fake, 502);
+    let app = app_with(pool, &fake).await;
+    let linked = linked(&app, "github").await;
+    let job = run_on_main(&app, &linked).await;
+    app.wait_for_report(linked.owner, &job, ReportState::Retrying)
+        .await;
+    let calls = fake.requests_to("POST", CHECK_RUNS).len();
+
+    // when
+    app.insert_old_grant(&fake, &linked.project, "none").await;
+    app.set_report_attempts(&job, 0).await;
+    let stopped = app
+        .wait_for_report(linked.owner, &job, ReportState::NotSent)
+        .await;
+
+    // then
+    assert_eq!(stopped.error, "the connection cannot see this repository");
+    assert_eq!(fake.requests_to("POST", CHECK_RUNS).len(), calls);
+    let link = app.link_mode(&linked.project).await;
+    assert_eq!(link.reason, "REPOSITORY_NOT_VISIBLE");
+    let connection = app
+        .get_vcs_connection(linked.owner, &linked.connection)
+        .await
+        .unwrap();
+    assert_eq!(connection.state(), ConnectionState::Active);
+}
+
+/// A refusal of the check of the access that is not its end keeps the report: it goes out later, and
+/// the connection and the link stay active.
+#[sqlx::test(migrations = false)]
+async fn a_failed_check_of_the_access_delays_the_report(pool: PgPool) {
+    // given
+    let fake = FakeProvider::start().await;
+    github(&fake, 502);
+    let app = app_with(pool, &fake).await;
+    let linked = linked(&app, "github").await;
+    let job = run_on_main(&app, &linked).await;
+    app.wait_for_report(linked.owner, &job, ReportState::Retrying)
+        .await;
+    let answer = json!({ "id": 99, "html_url": "https://github.com/octo/app/runs/99" });
+    fake.replace("POST", CHECK_RUNS, 201, answer);
+    app.insert_old_grant(&fake, &linked.project, "read").await;
+
+    // when
+    let mut errors = Vec::new();
+    for (status, reason) in [(403, "refused the call"), (502, "the provider failed")] {
+        fake.refuse_github_permission("octo/app", GITHUB_PERSON.1, status);
+        app.set_report_attempts(&job, 0).await;
+        let failed = app.wait_for_report_error(linked.owner, &job, reason);
+        errors.push(failed.await.error);
+    }
+    fake.replace_github_permission("octo/app", GITHUB_PERSON, "read");
+    app.set_report_attempts(&job, 0).await;
+    let sent = app.wait_for_report(linked.owner, &job, ReportState::Sent);
+    let sent = sent.await;
+
+    // then
+    let expected = [
+        "GitHub: the provider refused the call",
+        "GitHub: the provider failed: status 502",
+    ];
+    assert_eq!(errors, expected);
+    assert!(sent.error.is_empty(), "{}", sent.error);
+    assert_eq!(app.link_mode(&linked.project).await.state, "active");
+    let connection = app.connection_mode(&linked.connection).await;
+    assert_eq!(connection.state, "active");
+}
+
+/// A limit of GitHub at the check of the access delays the report until the reset time.
+#[sqlx::test(migrations = false)]
+async fn a_limit_at_the_check_of_the_access_delays_the_report(pool: PgPool) {
+    // given
+    let fake = FakeProvider::start().await;
+    github(&fake, 502);
+    let app = app_with(pool, &fake).await;
+    let linked = linked(&app, "github").await;
+    let job = run_on_main(&app, &linked).await;
+    app.wait_for_report(linked.owner, &job, ReportState::Retrying)
+        .await;
+    app.insert_old_grant(&fake, &linked.project, "read").await;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let reset = now.as_secs() + 3600;
+    fake.limit_github_permission("octo/app", reset);
+
+    // when
+    app.set_report_attempts(&job, 0).await;
+    let limited = app.wait_for_report_error(linked.owner, &job, "limits the calls");
+    let limited = limited.await;
+
+    // then
+    let next = limited.next_attempt_at.expect("a time of the next call");
+    assert_eq!(next.seconds.to_string(), reset.to_string());
+    assert_eq!(limited.state(), ReportState::Retrying);
 }

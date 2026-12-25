@@ -12,6 +12,7 @@ use super::listed::{Head, HeadKind, Listed, Seen, BRANCHES, PULLS};
 use super::store::{heads, links as modes};
 use super::{deliver, github, gitlab};
 use crate::features::integrations::connections::credentials;
+use crate::features::integrations::connections::scope::{self, Age};
 use crate::features::integrations::connections::store as connections;
 use crate::features::integrations::links::store::{self as links, Linked};
 use crate::features::integrations::IntegrationContext;
@@ -73,30 +74,45 @@ pub(super) async fn poll(ctx: &IntegrationContext, project: ProjectId) -> Result
         Err(Failure::Provider(error)) => return delay(ctx, project, error).await,
     };
 
-    // Keep the heads, then give each new head to the path of a webhook.
+    // Keep the heads, then give each new head to the path of a webhook. The next poll does not find
+    // these heads again, so a failure of one does not stop the others.
     keep(ctx, &linked, &listed, &seen).await?;
     let missed = !found.is_empty();
+    let mut given = Ok(());
     for head in found {
-        deliver::deliver(ctx, &linked, &connection, &seen, head).await?;
+        let done = deliver::deliver(ctx, &linked, &connection, &seen, head).await;
+        if let Err(error) = &done {
+            tracing::warn!(%project, %error, "a head of a poll did not run");
+        }
+        given = given.and(done);
     }
+    given?;
 
     // Move a link that missed a webhook to the polling mode.
     let now = OffsetDateTime::now_utc();
     let quiet = linked.link.last_event_at.is_none_or(|at| at < now - WINDOW);
     if missed && quiet && linked.link.delivery_mode == DeliveryMode::Webhook {
-        let reason = WEBHOOKS_NOT_ARRIVING;
-        to_polling(ctx, project, reason, linked.provider == VcsProvider::GitHub).await?;
+        to_polling(ctx, &linked, WEBHOOKS_NOT_ARRIVING).await?;
     }
     Ok(())
 }
 
-/// Reads the heads of a GitHub repository, and the commit of each new head of a branch.
+/// Reads the heads of a GitHub repository, and the commit of each new head of a branch, after a
+/// check of the access of the person who gives the repository.
 async fn from_github(
     ctx: &IntegrationContext,
     linked: &Linked,
     connection: &VcsConnection,
     seen: &Seen,
 ) -> Result<(Listed, Vec<Head>), Failure> {
+    // Check the access of the person who gives the repository.
+    let (id, name) = (&linked.link.external_id, &linked.link.full_name);
+    let checked = scope::verify(ctx, connection.id, id, name, Age::Recent).await;
+    checked.map_err(|error| match credentials::limit_of(&error) {
+        Some(until) => Failure::Provider(ProviderError::RateLimited(until)),
+        None => Failure::Server(error),
+    })?;
+
     // Read the heads with the App of the connection.
     let app = credentials::app_of(ctx, connection).await;
     let app = app.map_err(Failure::Server)?;
@@ -137,8 +153,7 @@ async fn from_gitlab(
     if let (Some(hook), DeliveryMode::Webhook) = (hook, linked.link.delivery_mode) {
         let works = gitlab::hook_works(ctx, &token, project, hook).await;
         if !works.map_err(Failure::Provider)? {
-            let id = linked.link.project_id;
-            to_polling(ctx, id, WEBHOOK_DISABLED, false)
+            to_polling(ctx, linked, WEBHOOK_DISABLED)
                 .await
                 .map_err(Failure::Server)?;
         }
@@ -225,11 +240,18 @@ async fn keep(
 /// too: the webhooks of one App reach the server or not.
 pub(crate) async fn to_polling(
     ctx: &IntegrationContext,
-    project: ProjectId,
+    linked: &Linked,
     reason: &str,
-    github: bool,
 ) -> Result<(), Error> {
+    // Lock the connection before the change of the link.
+    let github = linked.provider == VcsProvider::GitHub;
+    let project = linked.link.project_id;
     let mut tx = ctx.pool.begin().await?;
+    if github {
+        connections::lock(&mut tx, linked.link.connection_id).await?;
+    }
+
+    // Move the link, then its connection.
     let moved = modes::to_polling(&mut tx, project, reason).await?;
     if let (Some(connection), true) = (moved, github) {
         modes::connection_to_polling(&mut tx, connection).await?;

@@ -15,7 +15,6 @@ use scylla_domain::integrations::VcsProvider;
 use scylla_domain::projects::ProjectId;
 use serde_json::json;
 use time::OffsetDateTime;
-use tracing::Instrument;
 
 use super::answers::{answer, bad_request, failure, header, rejected, unknown};
 use super::dispatch::{self, Incoming, Scope};
@@ -204,7 +203,7 @@ async fn accept(
     scope: Option<Scope>,
     incoming: Incoming,
 ) -> Response {
-    // Keep the delivery one time, and note the arrival of the webhook.
+    // Keep the delivery one time, note the arrival of the webhook, and find the links of the event.
     let kept = async {
         let mut tx = ctx.pool.begin().await?;
         let new = store::receive(&mut tx, delivery).await?;
@@ -215,21 +214,21 @@ async fn accept(
             Arrival::GitHub(..) => {}
             Arrival::GitLab(project) => store::gitlab_arrived(&mut tx, project).await?,
         }
+        let links = match (new, &scope) {
+            (true, Some(scope)) => dispatch::active_links(&mut tx, scope, &incoming).await?,
+            _ => Vec::new(),
+        };
         tx.commit().await?;
-        Ok::<bool, Error>(new)
+        Ok::<_, Error>((new, links))
     };
-    match kept.await {
-        Ok(true) => {}
-        Ok(false) => return answer(StatusCode::OK, json!({ "duplicate": true })),
+    let links = match kept.await {
+        Ok((true, links)) => links,
+        Ok((false, _)) => return answer(StatusCode::OK, json!({ "duplicate": true })),
         Err(error) => return failure(error),
-    }
+    };
 
     // Do the work in a task.
-    let (ctx, provider, key) = (ctx.clone(), delivery.provider, delivery.key.to_owned());
-    let work = async move {
-        dispatch::finish(&ctx, provider, &key, scope.as_ref(), &incoming).await;
-    };
-    tokio::spawn(work.in_current_span());
+    dispatch::start(ctx, delivery, scope, incoming, links);
     answer(StatusCode::ACCEPTED, json!({ "accepted": true }))
 }
 

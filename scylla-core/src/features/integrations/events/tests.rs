@@ -1,12 +1,18 @@
 //! Unit tests of the payloads of the webhooks: the Git event, the re-run or the change of an
-//! installation of each one. The runs of the events come later, so the API cannot show them.
+//! installation of each one. The runs of the events come later, so the API cannot show them. And of
+//! the turns of the events: the API cannot show what stays in memory.
 
+use std::sync::Arc;
+use std::time::Duration;
+
+use scylla_domain::integrations::connections::VcsConnectionId;
 use scylla_domain::integrations::events::GitChange;
 use scylla_domain::projects::git_rules::PullRequestAction;
 use serde_json::{json, Value};
 
 use super::dispatch::Incoming;
 use super::installations::InstallationChange;
+use super::turns::{Turn, Turns};
 use super::{github, gitlab};
 
 /// Returns the GitHub payload of an action on the pull request #5 of `octo/app`, from a branch
@@ -183,4 +189,34 @@ fn a_gitlab_merge_request_update_is_read() {
     assert_eq!(action(commits), Some(PullRequestAction::NewCommits));
     assert_eq!(action(ready), Some(PullRequestAction::ReadyForReview));
     assert_eq!(title, None);
+}
+
+/// Returns `true` when the event of a turn can run now.
+async fn is_ready(turn: &Turn) -> bool {
+    let wait = tokio::time::timeout(Duration::ZERO, turn.wait());
+    wait.await.is_ok()
+}
+
+/// The events of one repository run in their order, also when an event ends before its turn. The
+/// other repositories and connections do not wait, and nothing stays after the last event.
+#[tokio::test]
+async fn the_events_of_a_repository_take_turns() {
+    // given
+    let turns = Arc::new(Turns::default());
+    let (one, two) = (VcsConnectionId::generate(), VcsConnectionId::generate());
+
+    // when
+    let [first, second, third] = [(); 3].map(|()| turns.take(one, "7"));
+    let others = [turns.take(one, "8"), turns.take(two, "7")];
+
+    // then
+    assert!(is_ready(&first).await);
+    assert!(is_ready(&others[0]).await && is_ready(&others[1]).await);
+    drop(second);
+    assert!(!is_ready(&third).await);
+    drop(first);
+    assert!(is_ready(&third).await);
+    assert_eq!(turns.len(), 3);
+    drop((third, others));
+    assert_eq!(turns.len(), 0);
 }

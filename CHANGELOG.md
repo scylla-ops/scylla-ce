@@ -7,6 +7,48 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+The server has one new migration, which adds two columns. No new setting. The server of 0.8.5 runs on
+the new schema.
+
+**Upgrade.** The owners and the admins of a workspace can get a notice about a GitHub account. Then a
+person who can access its linked repositories on GitHub connects this account again, before the day of
+the notice. The links and the jobs continue until this day.
+
+### Added
+
+- The notice `vcs.access_unproved`: the server could not confirm who has access to some linked
+  repositories of a GitHub account. It gives the account, and the day when the first link stops if
+  nobody connects the account again: 14 days after the first search.
+
+### Changed
+
+- Each linked repository of GitHub follows the access of one person. For a repository with no known
+  person, the server looks for the author of the connection, then for the authors of the links, with
+  the GitHub account of their sign-in. A person who has access gives the repository, with no action.
+- A GitHub repository links to a project only when a person who gives it has access to it on GitHub.
+- When the access of the person ends, each read of the repository stops in 5 minutes at most, and the
+  link needs attention with `REPOSITORY_NOT_VISIBLE`. A failure of GitHub refuses the read, and does
+  not stop the link. A person with access connects the account again, and the link starts again.
+- When GitHub does not answer at an event of a repository, the server checks again for some seconds
+  before it gives up the event. The next events of this repository wait, and run in their order.
+- When the author of a connection connects the account again, a linked repository that they cannot
+  access, and that no other author gives, needs attention.
+- The personal workspace of a sign-up with a password now comes when the person verifies the email,
+  with the link of the mail or with a password reset. Its slug comes from the handle, else from the
+  name, as before. An admin that activates the account or sets its email also gives it. The accounts
+  that wait for their check keep their link and their workspace. The accounts of an invitation, of a
+  provider, of an admin, of the command line and of the import get their workspace at once, as before.
+- `SignIn` gives the same answer for each refusal: an account with an email that is not verified no
+  longer gives `EMAIL_NOT_VERIFIED`. With the right password, the server sends a new verify link to
+  this account, at most one each 60 seconds. `LinkPendingIdentity` does not change.
+- For the editions: the hook `AfterSignUp` can run before the user has a workspace.
+
+### Fixed
+
+- Two sign-ups at the same time with one email both succeed, and make one account.
+- An administrator who connects a suspended installation of the GitHub App starts the links that need
+  attention because the access of another person ended.
+
 ## [0.8.5] - 2026-12-25
 
 The answers of `VerifyEmail` and `ResetPassword` give the email address that the link went to. The

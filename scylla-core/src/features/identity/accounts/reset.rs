@@ -6,7 +6,7 @@ use scylla_domain::identity::users::{Email, Password};
 use tracing::Instrument;
 
 use super::one_time::{self, Purpose};
-use super::{mails, password, store, AccountContext};
+use super::{mails, password, personal, store, AccountContext};
 use crate::features::identity::sessions::{self, Client};
 use crate::features::notifications::{self, kinds};
 use crate::features::tenancy::invitations;
@@ -89,8 +89,9 @@ async fn send_link(
     Ok(())
 }
 
-/// Sets a new password with the token of a reset link. The link proves the email, and each
-/// session of the user closes. The notice names the client of the request. Returns the email.
+/// Sets a new password with the token of a reset link. The link proves the email, as the link of
+/// `verify_email` does, and each session of the user closes. The notice names the client of the
+/// request. Returns the email.
 pub(super) async fn reset_password(
     ctx: &AccountContext,
     token: &str,
@@ -102,6 +103,7 @@ pub(super) async fn reset_password(
     let redeemed = one_time::redeem(&mut tx, Purpose::ResetPassword, token, None)
         .await?
         .ok_or_else(|| Error::invalid("token", "is not a valid link"))?;
+    personal::give_at_first_proof(&mut tx, redeemed.user).await?;
     store::set_password(&mut tx, redeemed.user, &hash).await?;
     store::verify_email(&mut tx, redeemed.user, &redeemed.email).await?;
     sessions::revoke_all(&mut tx, redeemed.user, None).await?;

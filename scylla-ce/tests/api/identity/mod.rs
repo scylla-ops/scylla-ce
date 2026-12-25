@@ -1,11 +1,11 @@
-//! The tests of identity: accounts, a new link to verify an email, handles, the profile and its
-//! avatar, the mails and their outbox, the deletion of an account, the instance admins and their
-//! console, sessions, sign-in with an identity provider and the import of its photo, tokens, the
-//! Apps, their labels, their icons, their creators, their keys, their API tokens with their limits
-//! and their CI identities, the personal tokens and their switches, the streams of the runners, the
-//! samples of their machines and their install scripts, the state of a user, the export of its
-//! data, its acceptances of the terms with their proof after a deletion, the origin of its sign-up,
-//! the hook after a sign-up, and the hooks of a user.
+//! The tests of identity: accounts, the personal workspace, a new link to verify an email, handles,
+//! the profile and its avatar, the mails and their outbox, the deletion of an account, the instance
+//! admins and their console, sessions, sign-in with an identity provider and the import of its
+//! photo, tokens, the Apps, their labels, their icons, their creators, their keys, their API tokens
+//! with their limits and their CI identities, the personal tokens and their switches, the streams
+//! of the runners, the samples of their machines and their install scripts, the state of a user,
+//! the export of its data, its acceptances of the terms with their proof after a deletion, the
+//! origin of its sign-up, the hook after a sign-up, and the hooks of a user.
 
 pub(crate) mod accounts;
 mod admins;
@@ -30,6 +30,8 @@ mod mail_outbox;
 pub(crate) mod mails;
 mod oidc;
 mod personal_tokens;
+mod personal_workspace;
+mod personal_workspace_once;
 mod profile;
 mod provider_pictures;
 mod provider_sign_up_source;

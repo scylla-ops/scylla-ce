@@ -38,6 +38,7 @@ fn context(pool: PgPool) -> IntegrationContext {
             local_pictures: false,
         }),
         wake: Arc::default(),
+        turns: Arc::default(),
     }
 }
 

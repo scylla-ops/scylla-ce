@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repository_links SET access_checked_at = now()\n         WHERE connection_id = $1 AND external_id = $2\n           AND (access_checked_at IS NULL\n                OR access_checked_at <= now() - make_interval(secs => $3))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7a220c38506bcc7ca347d3259d35e68cd1d7e7cf08a540c60c781d630241e5c8"
+}

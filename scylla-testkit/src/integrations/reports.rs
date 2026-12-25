@@ -80,6 +80,23 @@ impl TestApp {
         }
     }
 
+    /// Waits until the error of the first report of a job has this text, and returns the report.
+    /// Fails after 15 seconds.
+    pub async fn wait_for_report_error(&self, actor: ActorId, job: &str, text: &str) -> VcsReport {
+        let start = tokio::time::Instant::now();
+        loop {
+            let mut reports = self.job_reports(actor, job).await.reports.into_iter();
+            if let Some(report) = reports.find(|report| report.error.contains(text)) {
+                return report;
+            }
+            assert!(
+                start.elapsed() < WAIT,
+                "no report of {job} fails with {text}"
+            );
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
     /// Sets the failed calls of each report of a job, and makes it due at once.
     pub async fn set_report_attempts(&self, job: &str, attempts: i32) {
         sqlx::query(

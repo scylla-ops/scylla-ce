@@ -16,6 +16,7 @@ mod redirects;
 mod repositories;
 pub(crate) mod scope;
 mod service;
+mod settle;
 mod setup_grpc;
 mod stats;
 mod stats_grpc;

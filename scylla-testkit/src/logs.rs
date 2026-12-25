@@ -4,7 +4,8 @@ use std::io;
 use std::sync::{Arc, Mutex};
 
 use scylla_core::infra::logs::{self, Style};
-use tracing::subscriber::DefaultGuard;
+use tracing::subscriber::{DefaultGuard, NoSubscriber};
+use tracing::Dispatch;
 
 /// The log lines of the thread of a test, from the start of the capture until it drops. The
 /// server of a test runs on this thread, so its lines are there.
@@ -13,6 +14,9 @@ pub struct Logs {
     lines: Lines,
     /// Keeps the capture on until the drop.
     _guard: DefaultGuard,
+    /// A second subscriber that keeps nothing. With one subscriber only, `tracing` asks the thread
+    /// that logs an event first if it keeps the event, and another test can answer no for this one.
+    _second: Dispatch,
 }
 
 impl Logs {
@@ -30,10 +34,12 @@ impl Logs {
     fn capture(style: Style) -> Self {
         let lines = Lines::default();
         let writer = lines.clone();
+        let second = Dispatch::new(NoSubscriber::default());
         let guard = logs::capture(style, move || writer.clone());
         Self {
             lines,
             _guard: guard,
+            _second: second,
         }
     }
 

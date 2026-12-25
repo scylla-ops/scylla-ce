@@ -48,7 +48,7 @@ async fn sign_up_needs_the_link_of_the_mail(pool: PgPool) {
     let after = app.sign_in(email, PASSWORD).await.unwrap();
 
     // then
-    assert_refused(before, "EMAIL_NOT_VERIFIED");
+    assert_code(before, Code::Unauthenticated);
     assert_eq!(verified.unwrap().email, email);
     assert_invalid_field(&again.unwrap_err(), "token");
     let me = app.get_me(&after.token.unwrap().value).await.unwrap();
@@ -78,6 +78,46 @@ async fn sign_up_with_a_known_email_sends_a_mail(pool: PgPool) {
         Code::Unauthenticated,
     );
     assert!(app.sign_in(email, PASSWORD).await.is_ok());
+}
+
+/// After a sign-up, a sign-in with its password gets the same refusal for a known and for an unknown
+/// email.
+#[sqlx::test(migrations = false)]
+async fn sign_in_after_a_sign_up_refuses_each_email_the_same_way(pool: PgPool) {
+    // given
+    let app = app_in(pool, SignUpMode::Open).await;
+    let (known, unknown) = ("known@example.com", "unknown@example.com");
+    app.user_with(known, Some(PASSWORD)).await;
+
+    // when
+    let mut answers = Vec::new();
+    for email in [known, unknown] {
+        app.sign_up(email, NEW_PASSWORD, "").await.unwrap();
+        let refused = app.sign_in(email, NEW_PASSWORD).await.unwrap_err();
+        let details = refused.details().to_vec();
+        answers.push((refused.code(), refused.message().to_owned(), details));
+    }
+
+    // then
+    assert_eq!(answers[0].0, Code::Unauthenticated);
+    assert_eq!(answers[0], answers[1]);
+}
+
+/// Two sign-ups at the same time with one email get the same answer, and make one account.
+#[sqlx::test(migrations = false)]
+async fn sign_up_accepts_two_calls_at_the_same_time(pool: PgPool) {
+    // given
+    let app = app_in(pool, SignUpMode::Open).await;
+
+    // when
+    let (one, two) = tokio::join!(
+        app.sign_up("twin@example.com", PASSWORD, ""),
+        app.sign_up("twin@example.com", PASSWORD, ""),
+    );
+
+    // then
+    assert!(one.is_ok() && two.is_ok(), "{one:?} {two:?}");
+    assert_eq!(app.mails.to("twin@example.com").await.len(), 1);
 }
 
 /// The default mode needs an invitation, and the closed mode refuses each sign-up.

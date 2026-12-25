@@ -7,6 +7,7 @@ use super::calls::{github, gitlab};
 use super::service;
 use super::store::Linked;
 use crate::features::integrations::connections::credentials;
+use crate::features::integrations::connections::scope::{self, Age};
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::ProviderError;
 use crate::Error;
@@ -65,14 +66,18 @@ pub(super) async fn list(
 }
 
 /// Returns the refs of these kinds of a GitHub repository, with a token of the installation
-/// narrowed to the repository.
+/// narrowed to the repository, after a check of the access of the person who gives it.
 async fn of_github(
     ctx: &IntegrationContext,
     linked: &Linked,
     kinds: &[RefKind],
 ) -> Result<Vec<RefInfo>, Error> {
-    // Take the App and the ids of the repository.
+    // Check the access of the person who gives the repository.
     let connection = service::connection(ctx, linked).await?;
+    let (id, name) = (&linked.link.external_id, &linked.link.full_name);
+    scope::verify(ctx, connection.id, id, name, Age::Recent).await?;
+
+    // Take the App and the ids of the repository.
     let app = credentials::app_of(ctx, &connection).await?;
     let repository = github::Repository {
         installation: number(&connection.external_id)?,

@@ -69,7 +69,7 @@ pub(super) async fn send(
     output: &Output,
 ) -> Result<Sent, Failure> {
     // Get a token of the repository for the check runs.
-    let token = github::token(ctx, facts, "checks").await?;
+    let token = github::token(ctx, claimed.connection, facts, "checks").await?;
 
     // Make the body: the name, the link, the job, the state and the output.
     let (status, conclusion) = states::check_run(claimed.status);

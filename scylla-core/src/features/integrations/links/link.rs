@@ -12,7 +12,7 @@ use super::calls::{github, gitlab};
 use super::service;
 use super::store::{self, Linked, NewLink, Repository};
 use crate::features::integrations::connections::scope::{self, not_visible};
-use crate::features::integrations::connections::{checks, credentials};
+use crate::features::integrations::connections::{checks, credentials, store as connections};
 use crate::features::integrations::polling::{self, store as polls};
 use crate::features::integrations::IntegrationContext;
 use crate::infra::vcs::{gitlab_signing_token, Hidden, ProviderError};
@@ -118,14 +118,15 @@ pub(super) async fn link(
 }
 
 /// Inserts a link with the grant of the person who gives its repository, and reads it back. The
-/// grant starts the other links of the repository again. Returns `None` when the project has a link. A link of a GitHub App with no webhook moves its
-/// connection to the polling mode too.
+/// grant starts the other links of the repository again. Returns `None` when the project has a
+/// link. A link of a GitHub App with no webhook moves its connection to the polling mode too.
 async fn save(
     ctx: &IntegrationContext,
     new: &NewLink<'_>,
     person: Option<&GitHubPerson>,
 ) -> Result<Option<Linked>, Error> {
     let mut tx = ctx.pool.begin().await?;
+    connections::lock(&mut tx, new.connection).await?;
     if !store::insert(&mut tx, new).await? {
         return Ok(None);
     }

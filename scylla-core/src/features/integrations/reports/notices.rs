@@ -1,17 +1,18 @@
-//! The notices of the health of a connection: a connection that needs a person, and a GitLab
-//! token that expires soon. The owners and the admins of the workspace get them. A connection
-//! that needs a person also gets a row in the activity feed.
+//! The notices of the health of a connection: a connection that needs a person, a GitLab token
+//! that expires soon, and linked repositories that no person gives. The owners and the admins of
+//! the workspace get them. A connection that needs a person also gets a row in the activity feed.
 
 use std::sync::Arc;
 
 use scylla_domain::activity::Kind;
 use scylla_domain::authz::Object;
-use scylla_domain::integrations::connections::VcsConnectionHolder;
+use scylla_domain::integrations::connections::{VcsConnection, VcsConnectionHolder};
 use scylla_domain::tenancy::workspaces::Workspace;
 use scylla_extension::{
     async_trait, Access, Audience, AudienceContext, Collapse, Event, EventRow, NotificationError,
     NotificationKind, Recipient, Tx,
 };
+use time::{OffsetDateTime, UtcOffset};
 
 use super::store::people;
 use crate::features::activity;
@@ -23,6 +24,8 @@ use crate::Error;
 pub(crate) const CONNECTION_BROKEN: &str = "vcs.connection_broken";
 /// The key `vcs.token_expiring`.
 pub(crate) const TOKEN_EXPIRING: &str = "vcs.token_expiring";
+/// The key `vcs.access_unproved`.
+pub(crate) const ACCESS_UNPROVED: &str = "vcs.access_unproved";
 
 /// The category of the facts of the Git integration.
 const INTEGRATIONS: &str = "integrations";
@@ -36,7 +39,7 @@ const WORKSPACE_ADMIN: &str = "workspace_admin";
 /// Returns the kinds of the notices of the connections.
 pub(crate) fn kinds() -> Vec<NotificationKind> {
     let access = Access::Holds(VcsConnectionHolder::GET_VCS_CONNECTION.name());
-    [CONNECTION_BROKEN, TOKEN_EXPIRING]
+    [CONNECTION_BROKEN, TOKEN_EXPIRING, ACCESS_UNPROVED]
         .into_iter()
         .map(|key| {
             NotificationKind::new(key, INTEGRATIONS, Arc::new(OwnersAndAdmins))
@@ -67,21 +70,34 @@ pub(crate) async fn record_broken(
 
 /// Makes the fact of a token that expires soon, with its day of expiry.
 pub(super) fn expiring(connection: &Changed) -> Event {
-    let date = connection
-        .expires_at
-        .map(|at| {
-            format!(
-                "{:04}-{:02}-{:02}",
-                at.year(),
-                u8::from(at.month()),
-                at.day()
-            )
-        })
-        .unwrap_or_default();
+    let date = connection.expires_at.map(day).unwrap_or_default();
     let dedupe = format!("{}:{}:{date}", TOKEN_EXPIRING, connection.id);
     about(TOKEN_EXPIRING, connection)
         .param("expires_at", date)
         .dedupe(dedupe)
+}
+
+/// Makes the fact of a connection with linked repositories that no person gives, with the day when
+/// the first link stops.
+pub(crate) fn unproved(connection: &VcsConnection, due: OffsetDateTime) -> Event {
+    let date = day(due);
+    let dedupe = format!("{}:{}:{date}", ACCESS_UNPROVED, connection.id);
+    let connection = Changed {
+        id: connection.id,
+        workspace: connection.workspace_id,
+        provider: connection.provider.as_str().to_owned(),
+        account: connection.account.clone(),
+        expires_at: None,
+    };
+    about(ACCESS_UNPROVED, &connection)
+        .param("due_at", date)
+        .dedupe(dedupe)
+}
+
+/// Returns the day of a time in UTC, as `2026-12-25`.
+fn day(at: OffsetDateTime) -> String {
+    let (year, month, day) = at.to_offset(UtcOffset::UTC).to_calendar_date();
+    format!("{year:04}-{:02}-{day:02}", u8::from(month))
 }
 
 /// Makes a fact about a connection, in its workspace.

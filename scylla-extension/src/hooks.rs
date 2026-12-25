@@ -31,7 +31,8 @@ pub trait AfterDelete: Send + Sync + 'static {
 }
 
 /// Runs after a person makes its own account, with a password or with a provider, before the commit.
-/// It never commits, and it never stops the sign-up.
+/// It never commits, and it never stops the sign-up. The user can have no workspace yet: the personal
+/// workspace of a sign-up with a password comes with the first proof of the email.
 #[async_trait]
 pub trait AfterSignUp: Send + Sync + 'static {
     /// Follows the sign-up in its own savepoint. An error rolls back only the writes of this hook.
