@@ -73,8 +73,8 @@ pub(crate) async fn for_link(
 }
 
 /// Checks that the person of the grant of a repository still has access to it on GitHub, before
-/// a read of this repository. The end of the access stops the links of the repository and gives
-/// `REPOSITORY_NOT_VISIBLE`. A failed call refuses this read only. A GitLab connection and a
+/// a read of this repository. The end of the access stops the links of the repository, removes the
+/// person as the administrator of the connection, and gives `REPOSITORY_NOT_VISIBLE`. A failed call refuses this read only. A GitLab connection and a
 /// repository with no grant pass.
 pub(crate) async fn verify(
     ctx: &IntegrationContext,
@@ -113,9 +113,11 @@ pub(crate) async fn verify(
         }
     }
 
-    // End the grant, and stop the links of the repository.
+    // End the grant, and stop the links of the repository. The person is no administrator now.
     let mut tx = ctx.pool.begin().await?;
-    grants::lose(&mut tx, id, external_id, grant.person.id).await?;
+    if !grant.lost && grants::lose(&mut tx, id, external_id, &grant).await? {
+        people::clear_admin(&mut tx, id, grant.person.id).await?;
+    }
     let stopped = grants::stop_links(&mut tx, id).await?;
     people::count_limited(&mut tx, id).await?;
     tx.commit().await?;

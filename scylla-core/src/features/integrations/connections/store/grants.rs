@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use scylla_domain::integrations::connections::{GitHubPerson, VcsConnectionId};
 use scylla_domain::projects::ProjectId;
 use scylla_extension::Tx;
+use time::OffsetDateTime;
 
 use super::installations::REPOSITORY_NOT_VISIBLE;
 use crate::Error;
@@ -15,6 +16,8 @@ use crate::Error;
 pub(crate) struct Grant {
     /// The person who can access the repository.
     pub(crate) person: GitHubPerson,
+    /// The time of the last answer of GitHub that gave the access.
+    pub(crate) checked_at: OffsetDateTime,
     /// `true` when the access ended.
     pub(crate) lost: bool,
 }
@@ -26,7 +29,7 @@ pub(crate) async fn find(
     repository: &str,
 ) -> Result<Option<Grant>, Error> {
     let row = sqlx::query!(
-        r#"SELECT person_id, person_login, lost_at IS NOT NULL AS "lost!"
+        r#"SELECT person_id, person_login, checked_at, lost_at IS NOT NULL AS "lost!"
            FROM vcs_repository_grants WHERE connection_id = $1 AND external_id = $2"#,
         id.to_db(),
         repository,
@@ -38,6 +41,7 @@ pub(crate) async fn find(
             id: row.person_id,
             login: row.person_login,
         },
+        checked_at: row.checked_at,
         lost: row.lost,
     }))
 }
@@ -129,23 +133,26 @@ pub(crate) async fn confirm(
     Ok(())
 }
 
-/// Ends the grant of a person on a repository. The grant of another person stays.
+/// Ends the grant of a repository, as `find` read it. A grant that changed after this read stays.
+/// Returns `true` when the grant ended.
 pub(crate) async fn lose(
     tx: &mut Tx<'_>,
     id: VcsConnectionId,
     repository: &str,
-    person: i64,
-) -> Result<(), Error> {
-    sqlx::query!(
+    grant: &Grant,
+) -> Result<bool, Error> {
+    let ended = sqlx::query!(
         "UPDATE vcs_repository_grants SET lost_at = now()
-         WHERE connection_id = $1 AND external_id = $2 AND person_id = $3 AND lost_at IS NULL",
+         WHERE connection_id = $1 AND external_id = $2 AND person_id = $3 AND checked_at = $4
+           AND lost_at IS NULL",
         id.to_db(),
         repository,
-        person,
+        grant.person.id,
+        grant.checked_at,
     )
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    Ok(ended.rows_affected() > 0)
 }
 
 /// Ends the grants of a person on each repository that is not in `seen`.

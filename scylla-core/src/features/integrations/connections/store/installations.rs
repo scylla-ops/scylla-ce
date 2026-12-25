@@ -200,16 +200,21 @@ pub(crate) async fn set_visible(
 }
 
 /// Returns the installations of the App that have a connection with an administrator in a
-/// workspace.
+/// workspace, except a connection with a linked repository whose grant is lost: a person connects
+/// it again.
 pub(crate) async fn administered(
     tx: &mut Tx<'_>,
     app: Option<VcsAppId>,
     workspace: WorkspaceId,
 ) -> Result<Vec<String>, Error> {
     let rows = sqlx::query_scalar!(
-        "SELECT external_id FROM vcs_connections
-         WHERE workspace_id = $1 AND provider = 'github' AND auth_kind = 'app_installation'
-           AND app_id IS NOT DISTINCT FROM $2 AND admin_person_id IS NOT NULL",
+        "SELECT c.external_id FROM vcs_connections c
+         WHERE c.workspace_id = $1 AND c.provider = 'github' AND c.auth_kind = 'app_installation'
+           AND c.app_id IS NOT DISTINCT FROM $2 AND c.admin_person_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM repository_links l
+                           JOIN vcs_repository_grants g
+                             ON g.connection_id = l.connection_id AND g.external_id = l.external_id
+                           WHERE l.connection_id = c.id AND g.lost_at IS NOT NULL)",
         workspace.to_db(),
         app.map(VcsAppId::to_db),
     )
