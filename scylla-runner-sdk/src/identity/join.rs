@@ -7,7 +7,7 @@ use scylla_proto::auth::v1::token_service_client::TokenServiceClient;
 use scylla_proto::auth::v1::JoinAppRequest;
 use tonic::Code;
 
-use super::{connect, keys};
+use super::{answer_in_time, connect, keys};
 use crate::config::RunnerConfig;
 use crate::runner::RunnerError;
 
@@ -24,10 +24,9 @@ pub async fn join(url: &str, code: &str) -> Result<RunnerConfig, RunnerError> {
         public_key: key.verifying_key().to_bytes().to_vec(),
         label: crate::stream::hostname().unwrap_or_default(),
     };
-    let channel = connect(url).await?;
-    let response = TokenServiceClient::new(channel)
-        .join_app(request)
-        .await
+    let mut client = TokenServiceClient::new(connect(url).await?);
+    let response = answer_in_time("the join", client.join_app(request))
+        .await?
         .map_err(|status| match status.code() {
             Code::Unauthenticated => RunnerError::Refused(BAD_CODE.to_owned()),
             _ => RunnerError::of_status(&status),
@@ -75,8 +74,8 @@ mod tests {
 
     /// Joins with a fake server that gives this answer, and returns the error of the join.
     async fn error_of(answer: Answer) -> RunnerError {
-        let url = fake::start(&[(Call::Join, answer)]);
-        join(&url, "code").await.unwrap_err()
+        let fake = fake::start(&[(Call::Join, answer)]);
+        join(&fake.url, "code").await.unwrap_err()
     }
 
     /// The refusal of a proxy is a connection failure: it does not tell that the code is wrong.
@@ -96,6 +95,23 @@ mod tests {
             assert!(text.contains(&format!("HTTP {status}")), "{text}");
             assert_eq!(error.exit_code(), 1);
         }
+    }
+
+    /// A join with no answer ends at the limit.
+    #[tokio::test]
+    async fn join_with_no_answer_ends_at_the_limit() {
+        // given
+        let mut fake = fake::start(&[(Call::Join, Answer::Silence)]);
+        let url = fake.url.clone();
+
+        // when
+        let ended = fake::pause_after(fake.reached(Call::Join), join(&url, "code")).await;
+
+        // then
+        let Err(RunnerError::Connection(text)) = &ended else {
+            panic!("{ended:?}");
+        };
+        assert_eq!(text, "the join: no answer in 20 seconds");
     }
 
     /// The refusal of the server tells that the code is wrong.

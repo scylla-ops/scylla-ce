@@ -6,6 +6,6 @@ pub(crate) mod fake;
 mod join;
 mod keys;
 
-pub(crate) use channel::{connect, ServerChannel};
+pub(crate) use channel::{answer_in_time, connect, ServerChannel};
 pub use join::{join, join_and_save, load_or_join};
 pub(crate) use keys::token;

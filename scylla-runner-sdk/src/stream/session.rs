@@ -23,7 +23,7 @@ use super::life::Life;
 use super::machine::{tick, timer, Machine};
 use super::protocol;
 use crate::config::RunnerConfig;
-use crate::identity::{connect, token};
+use crate::identity::{answer_in_time, connect, token};
 use crate::jobs::{Git, JobSet, Outbox};
 use crate::runner::{Runner, RunnerError, Settings};
 
@@ -102,9 +102,9 @@ pub(crate) async fn session(
     let bearer = MetadataValue::try_from(format!("Bearer {}", current.value))
         .map_err(|error| RunnerError::Connection(error.to_string()))?;
     request.metadata_mut().insert("authorization", bearer);
-    let mut down = AgentServiceClient::new(channel.clone())
-        .open_stream(request)
-        .await
+    let mut client = AgentServiceClient::new(channel.clone());
+    let mut down = answer_in_time("the opening of the stream", client.open_stream(request))
+        .await?
         .map_err(|status| protocol::refusal(&status, &shared.runner, &shared.config.url))?
         .into_inner();
     tracing::info!(app = %shared.config.app_id,
