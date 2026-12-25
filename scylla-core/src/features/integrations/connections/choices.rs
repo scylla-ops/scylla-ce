@@ -1,6 +1,7 @@
 //! The installations of the GitHub App that a user can connect to a workspace, after the
 //! authorize page of a new install: the installations that the user sees on GitHub and that have
-//! no connection in the workspace, the page that connects each one, and the install page.
+//! no connection with an administrator in the workspace, the page that connects each one, and the
+//! install page.
 
 use scylla_domain::integrations::connections::AccountKind;
 use scylla_domain::tenancy::workspaces::WorkspaceId;
@@ -52,9 +53,9 @@ pub(super) async fn list(
         .await
         .map_err(install::failed)?;
 
-    // Find the installations that have a connection in the workspace.
+    // Find the installations whose connection in the workspace has an administrator.
     let mut tx = ctx.pool.begin().await?;
-    let connected = installations::of_workspace(&mut tx, source.row, workspace).await?;
+    let connected = installations::administered(&mut tx, source.row, workspace).await?;
     tx.commit().await?;
 
     // Make the page of each other installation, and the install page.

@@ -2,6 +2,7 @@
 //! its end, new permissions, and a repository that leaves the installation.
 
 use scylla_proto::integrations::v1::ConnectionState;
+use scylla_testkit::GITHUB_PERSON;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
@@ -181,6 +182,7 @@ async fn a_removed_repository_stops_its_link(pool: PgPool) {
     // given
     let (app, _fake) = app_with_fake(pool).await;
     let linked = linked(&app, "github").await;
+    app.set_connection_admin(&linked.connection).await;
 
     // when
     let event = "installation_repositories";
@@ -202,6 +204,37 @@ async fn a_removed_repository_stops_its_link(pool: PgPool) {
     );
     let (count, all) = app.connection_repositories(&linked.connection).await;
     assert_eq!((count, all), (2, false));
+}
+
+/// A repository that comes back in the installation does not start a link again when the access
+/// of its person ended. The counts of a connection with no administrator do not change.
+#[sqlx::test(migrations = false)]
+async fn an_added_repository_keeps_the_link_of_a_lost_access(pool: PgPool) {
+    // given
+    let (app, _fake) = app_with_fake(pool).await;
+    let linked = linked(&app, "github").await;
+    let connection = &linked.connection;
+    app.insert_grant(connection, "7", GITHUB_PERSON).await;
+    let before = app.connection_repositories(connection).await;
+    sqlx::query("UPDATE vcs_repository_grants SET lost_at = now()")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+
+    // when
+    let event = "installation_repositories";
+    post_app(&app, event, "d-1", &repositories(&[], &[7])).await;
+    app.wait_for_delivery("d-1").await;
+    post_app(&app, event, "d-2", &repositories(&[7], &[])).await;
+    app.wait_for_delivery("d-2").await;
+    let link = app.link_mode(&linked.project).await;
+
+    // then
+    assert_eq!(
+        (link.state.as_str(), link.reason.as_str()),
+        ("needs_attention", "REPOSITORY_NOT_VISIBLE")
+    );
+    assert_eq!(app.connection_repositories(connection).await, before);
 }
 
 /// A change of the repositories and an uninstall give the rows `connection.repositories_changed`

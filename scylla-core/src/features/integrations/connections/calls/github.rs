@@ -30,6 +30,8 @@ pub(crate) struct Installation {
 /// The account of an installation.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Account {
+    /// The id of the user or of the organization.
+    pub(crate) id: i64,
     /// The login, for example `acme`.
     pub(crate) login: String,
     /// The address of the avatar.

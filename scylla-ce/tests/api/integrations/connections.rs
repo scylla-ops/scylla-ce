@@ -8,6 +8,7 @@ mod github;
 mod gitlab;
 mod lists;
 mod new_projects;
+mod people;
 mod redirects;
 mod reinstall;
 

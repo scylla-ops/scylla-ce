@@ -130,3 +130,12 @@ crate::authz! {
         permission get_delivery_stats = read;
     }
 }
+
+/// A person on GitHub, whose access gives a connection its repositories.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitHubPerson {
+    /// The id on GitHub. It never changes.
+    pub id: i64,
+    /// The login on GitHub. The person can change it.
+    pub login: String,
+}

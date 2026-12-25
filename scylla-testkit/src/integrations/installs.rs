@@ -9,6 +9,7 @@ use scylla_proto::integrations::v1::{
 use serde_json::{json, Value};
 use tonic::Status;
 
+use super::people::{github_account_id, of_member, GITHUB_PERSON};
 use super::FakeProvider;
 use crate::TestApp;
 
@@ -73,7 +74,8 @@ impl TestApp {
 impl FakeProvider {
     /// Answers the calls of an install of the test App on the organization `account`: the code
     /// `good-code` gives the user token `ghu_user`, the user sees the installation, the
-    /// installation has the permissions of `permissions`, and it sees `repositories`.
+    /// installation has the permissions of `permissions`, and it sees `repositories`. The user is
+    /// `GITHUB_PERSON`, an administrator of the organization.
     pub fn answer_github_install(
         &self,
         installation: u64,
@@ -81,10 +83,33 @@ impl FakeProvider {
         permissions: Value,
         repositories: &[(u64, &str, bool)],
     ) {
+        self.answer_github_installation((installation, account), permissions, repositories);
+        self.replace_github_person(GITHUB_PERSON);
+        let list = json!([of_member((installation, "admin"))]);
+        self.respond("GET", "/user/memberships/orgs", 200, list, &[]);
+        let seen: Vec<(u64, &str)> = repositories
+            .iter()
+            .map(|(id, name, _)| (*id, *name))
+            .collect();
+        self.replace_github_access(installation, &seen);
+        for (_, name) in seen {
+            self.replace_github_permission(name, GITHUB_PERSON, "admin");
+        }
+    }
+
+    /// Answers the calls of an install on the installation: the code `good-code`, the
+    /// installation of the organization with its permissions, its token and its repositories.
+    pub(super) fn answer_github_installation(
+        &self,
+        (installation, account): (u64, &str),
+        permissions: Value,
+        repositories: &[(u64, &str, bool)],
+    ) {
         self.answer_github_user(&[(installation, account, "Organization")]);
         let found = json!({
             "id": installation,
             "account": {
+                "id": github_account_id(installation),
                 "login": account,
                 "avatar_url": format!("https://avatars.example/{account}"),
                 "type": "Organization",
@@ -126,6 +151,7 @@ impl FakeProvider {
                 json!({
                     "id": id,
                     "account": {
+                        "id": github_account_id(*id),
                         "login": login,
                         "avatar_url": format!("https://avatars.example/{login}"),
                         "type": kind,

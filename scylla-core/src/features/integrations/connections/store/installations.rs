@@ -112,7 +112,8 @@ pub(crate) async fn set_permissions(
 }
 
 /// Keeps the repositories that an installation sees: all of them or a selection, and the count
-/// after `added` new ones and `removed` old ones. Returns the connections that changed.
+/// after `added` new ones and `removed` old ones. A connection with no administrator keeps its
+/// values. Returns the connections of the installation.
 pub(crate) async fn set_repositories(
     tx: &mut Tx<'_>,
     app: Option<VcsAppId>,
@@ -123,8 +124,11 @@ pub(crate) async fn set_repositories(
     let count = |value: usize| i32::try_from(value).unwrap_or(i32::MAX);
     let rows = sqlx::query!(
         "UPDATE vcs_connections
-         SET all_repositories = $3,
-             repository_count = GREATEST(repository_count + $4 - $5, 0), updated_at = now()
+         SET all_repositories = CASE WHEN admin_person_id IS NULL THEN all_repositories
+                                     ELSE $3 END,
+             repository_count = CASE WHEN admin_person_id IS NULL THEN repository_count
+                                     ELSE GREATEST(repository_count + $4 - $5, 0) END,
+             updated_at = now()
          WHERE provider = 'github' AND external_id = $1 AND app_id IS NOT DISTINCT FROM $2
          RETURNING id, workspace_id, provider, account, token_expires_at",
         installation,
@@ -149,8 +153,8 @@ pub(crate) async fn set_repositories(
 
 /// Moves the active links of the repositories `removed` of an installation to
 /// `needs_attention` with `REPOSITORY_NOT_VISIBLE`, and the links of the repositories `added`
-/// with this reason back to `active`. Returns the projects of the links that changed, the
-/// stopped ones first.
+/// with this reason back to `active`, except those with a lost grant. Returns the projects of the
+/// links that changed, the stopped ones first.
 pub(crate) async fn set_visible(
     tx: &mut Tx<'_>,
     app: Option<VcsAppId>,
@@ -180,6 +184,9 @@ pub(crate) async fn set_visible(
          WHERE c.id = l.connection_id AND c.provider = 'github' AND c.external_id = $1
            AND c.app_id IS NOT DISTINCT FROM $2 AND l.external_id = ANY($3)
            AND l.state = 'needs_attention' AND l.state_reason = $4
+           AND NOT EXISTS (SELECT 1 FROM vcs_repository_grants g
+                           WHERE g.connection_id = l.connection_id
+                             AND g.external_id = l.external_id AND g.lost_at IS NOT NULL)
          RETURNING l.project_id",
         installation,
         app.map(VcsAppId::to_db),
@@ -192,8 +199,9 @@ pub(crate) async fn set_visible(
     Ok((ids(stopped), ids(restored)))
 }
 
-/// Returns the installations of the App that have a connection in a workspace.
-pub(crate) async fn of_workspace(
+/// Returns the installations of the App that have a connection with an administrator in a
+/// workspace.
+pub(crate) async fn administered(
     tx: &mut Tx<'_>,
     app: Option<VcsAppId>,
     workspace: WorkspaceId,
@@ -201,7 +209,7 @@ pub(crate) async fn of_workspace(
     let rows = sqlx::query_scalar!(
         "SELECT external_id FROM vcs_connections
          WHERE workspace_id = $1 AND provider = 'github' AND auth_kind = 'app_installation'
-           AND app_id IS NOT DISTINCT FROM $2",
+           AND app_id IS NOT DISTINCT FROM $2 AND admin_person_id IS NOT NULL",
         workspace.to_db(),
         app.map(VcsAppId::to_db),
     )

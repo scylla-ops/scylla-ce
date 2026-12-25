@@ -1,6 +1,6 @@
 //! The GitHub and GitLab connections of a workspace: `VcsConnectionService`, the install of the
 //! GitHub App, the token of a GitLab service account, the counts of the webhook deliveries, and
-//! the credentials that the other parts of the integration use.
+//! the credentials and the scope of a connection that the other parts of the integration use.
 
 pub(crate) mod calls;
 pub(crate) mod checks;
@@ -10,6 +10,7 @@ pub(crate) mod credentials;
 mod grpc;
 mod install;
 mod mount;
+mod person;
 mod redirects;
 mod repositories;
 mod service;

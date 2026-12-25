@@ -135,6 +135,7 @@ async fn list_connection_repositories_of_github(pool: PgPool) {
         (2, "acme/api-docs", true),
         (3, "acme/web", false),
     ];
+    app.set_connection_admin(&connection).await;
     fake.answer_github_install(7, "acme", permissions(), &repositories);
     let project = app
         .create_project(owner, "API")

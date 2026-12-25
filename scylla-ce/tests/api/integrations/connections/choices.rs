@@ -133,6 +133,38 @@ async fn complete_github_install_lists_the_installations_with_no_connection(pool
     assert_eq!(again, choice);
 }
 
+/// An installation whose connection has no administrator stays in the choice: another person can
+/// connect it again, and this refreshes the same connection.
+#[sqlx::test(migrations = false)]
+async fn complete_github_install_lists_a_connection_with_no_administrator(pool: PgPool) {
+    // given
+    let (app, fake) = app_with_fake(pool).await;
+    let owner = app.user().await;
+    let workspace_id = app.workspace_of(owner).await;
+    let workspace = workspace_id.to_string();
+    let old = app
+        .insert_github_connection(workspace_id, owner, 7, "acme")
+        .await;
+    fake.answer_github_install(7, "acme", permissions(), &[(1, "acme/api", true)]);
+    let started = app.start_github_install(owner, &workspace).await.unwrap();
+    let state = state_of(&started.install_url);
+
+    // when
+    let choice = app
+        .choose_github_installation(owner, redirect(&state, "", "good-code", ""))
+        .await
+        .unwrap();
+    let back = state_of(&choice.installations[0].connect_url);
+    let made = app
+        .complete_github_install(owner, redirect(&back, "", "good-code", ""))
+        .await
+        .unwrap();
+
+    // then
+    assert_eq!(choice.installations.len(), 1);
+    assert_eq!(made.id.unwrap().value, old);
+}
+
 /// A user with no installation to connect gets the install page only. A code that GitHub
 /// refuses and the state of another user give `STATE_EXPIRED`, with no call to GitHub for the
 /// state of another user.

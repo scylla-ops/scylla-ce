@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT external_id FROM vcs_connections\n         WHERE workspace_id = $1 AND provider = 'github' AND auth_kind = 'app_installation'\n           AND app_id IS NOT DISTINCT FROM $2",
+  "query": "SELECT external_id FROM vcs_connections\n         WHERE workspace_id = $1 AND provider = 'github' AND auth_kind = 'app_installation'\n           AND app_id IS NOT DISTINCT FROM $2 AND admin_person_id IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "096033e23b961ad3a6dca1f43d8a5e28350e39ec4b9703b534759f2c2fe3fe85"
+  "hash": "bd874f069496fcb4111d27ea6087e4f6c85d02195edf1cfb430bc5f381aab631"
 }
