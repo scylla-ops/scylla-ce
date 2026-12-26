@@ -15,7 +15,8 @@ use crate::Error;
 pub(crate) enum Checked {
     /// The account is active.
     Active(ActorId),
-    /// The account waits for the check of its email: the caller must refuse it.
+    /// The account waits for the check of its email: the caller must refuse it. An answer that must
+    /// not tell that the account exists needs `least_time::at_least`.
     Waiting(ActorId),
 }
 
@@ -48,37 +49,33 @@ pub(crate) async fn verify_password(
         .and_then(|credentials| credentials.hash.clone());
     let matches = password::verify(password, hash.filter(|_| !locked)).await;
 
-    // Give the right password of an active account its answer at once.
+    // Give the right password of an active or a waiting account its answer at once.
     let reason = match &credentials {
         None => "unknown",
         Some(_) if locked => "locked",
         Some(_) if !matches => "password",
         Some(found) => match found.status {
             UserStatus::Active => return Ok(Checked::Active(found.user)),
-            UserStatus::Pending => "not_verified",
+            UserStatus::Pending => {
+                failed(label, "not_verified");
+                return Ok(Checked::Waiting(found.user));
+            }
             UserStatus::Disabled => "disabled",
         },
     };
     failed(label, reason);
 
-    // Count a wrong password, and refuse after the same time for each reason. The count is a task,
-    // so it does not stop when the client closes the request.
+    // Count a wrong password, and refuse after the least time.
     let wrong = credentials.as_ref().filter(|_| !matches);
     let count = count_failure(ctx.clone(), wrong.map(|found| found.user));
     least_time::at_least(tokio::spawn(count.in_current_span()))
         .await
         .map_err(|error| Error::Internal(format!("the count of a failure stopped: {error}")))??;
-
-    // Tell the caller if the account waits.
-    match credentials {
-        Some(found) if matches && found.status == UserStatus::Pending => {
-            Ok(Checked::Waiting(found.user))
-        }
-        _ => Err(invalid()),
-    }
+    Err(invalid())
 }
 
-/// Counts a failed password of a user, if there is one, and records its lockout.
+/// Counts a failed password of a user, if there is one, and records its lockout. It runs in a task,
+/// so it does not stop when the client closes the request.
 async fn count_failure(ctx: AccountContext, user: Option<ActorId>) -> Result<(), Error> {
     let Some(user) = user else {
         return Ok(());

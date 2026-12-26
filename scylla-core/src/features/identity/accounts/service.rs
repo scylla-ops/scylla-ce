@@ -226,8 +226,11 @@ pub(super) async fn sign_in(
     let user = match verify_password(ctx, identifier, &masked, password).await? {
         Checked::Active(user) => user,
         Checked::Waiting(user) => {
-            verification::send_link_to(ctx, user);
-            return Err(credentials::invalid());
+            let refuse = async {
+                verification::send_link_to(ctx, user);
+                Err(credentials::invalid())
+            };
+            return least_time::at_least(refuse).await;
         }
     };
     let mut tx = ctx.pool.begin().await?;

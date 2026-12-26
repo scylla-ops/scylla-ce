@@ -74,8 +74,7 @@ pub(super) async fn poll(ctx: &IntegrationContext, project: ProjectId) -> Result
         Err(Failure::Provider(error)) => return delay(ctx, project, error).await,
     };
 
-    // Keep the heads, then give each new head to the path of a webhook. The next poll does not find
-    // these heads again, so a failure of one does not stop the others.
+    // Keep the heads, then give each new head to the path of a webhook, also after a failure of one.
     keep(ctx, &linked, &listed, &seen).await?;
     let missed = !found.is_empty();
     let mut given = Ok(());
