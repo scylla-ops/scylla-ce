@@ -14,7 +14,7 @@ use tonic::codegen::http::HeaderMap;
 
 use super::credentials::{self, verify_password, Checked};
 use super::one_time::{self, Purpose};
-use super::{mails, password, personal, store, verification, AccountContext};
+use super::{least_time, mails, password, personal, store, verification, AccountContext};
 use crate::features::identity::sessions::{self, Client, Opened};
 use crate::features::identity::{actors, admins, terms};
 use crate::features::tenancy::invitations::{self, Pick};
@@ -118,7 +118,7 @@ pub(crate) async fn insert_user(
 /// request must accept their current version, and the new user keeps the acceptance. The new user
 /// also keeps the origin of the request. A known email gets the same answer, and its owner gets a
 /// mail: a new link when its account waits for the check of its email. The known account does not
-/// change. The sign-ups of one email run one after the other.
+/// change, and the answer takes the same time. The sign-ups of one email run one after the other.
 pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), Error> {
     // Find the invitation, then check the sign-up mode and the acceptance of the terms.
     let invitation = match &input.invitation {
@@ -137,11 +137,22 @@ pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), E
     }
     let accepted = terms::check_sign_up(&ctx.pool, input.accepted_terms.as_deref()).await?;
 
-    // Create the user, or tell the owner of a known email.
+    // Create the user, or tell the owner of a known email, in the same time.
     let hash = password::hash(input.password.as_str().to_owned()).await?;
+    least_time::at_least(register(ctx, input, &hash, accepted.as_deref())).await
+}
+
+/// Creates the user of a checked sign-up, or sends a mail to the owner of a known email.
+async fn register(
+    ctx: &AccountContext,
+    input: SignUp,
+    hash: &str,
+    accepted: Option<&str>,
+) -> Result<(), Error> {
+    // Tell the owner of a known email.
     let new = NewUser {
         email: input.email,
-        email_verified: invitation.is_some(),
+        email_verified: input.invitation.is_some(),
         display_name: input.display_name,
         handle: None,
         password: None,
@@ -161,8 +172,10 @@ pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), E
         .await;
         return Ok(());
     }
-    let actor = insert_user(&mut tx, &new, Some(&hash)).await?;
-    if let Some(version) = &accepted {
+
+    // Create the user, with its acceptance, its origin and the link to verify its email.
+    let actor = insert_user(&mut tx, &new, Some(hash)).await?;
+    if let Some(version) = accepted {
         terms::record_sign_up(&mut tx, actor.id, version).await?;
     }
     if let Some(source) = &input.source {
@@ -170,7 +183,7 @@ pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), E
     }
     let signed_up = SignUpContext::new(actor.id, input.headers);
     ctx.hooks.after_sign_up(&mut tx, &signed_up).await;
-    if invitation.is_none() {
+    if input.invitation.is_none() {
         let email = new.email.as_str();
         let token = one_time::create(&mut tx, Purpose::VerifyEmail, actor.id, email).await?;
         let mail = mails::verify_email(ctx, email, &token);
@@ -180,7 +193,7 @@ pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), E
     created(actor.id, &new.email, false);
 
     // Accept the invitation of the link.
-    if let (Some(_), Some(token)) = (&invitation, &input.invitation) {
+    if let Some(token) = &input.invitation {
         invitations::accept(ctx, Pick::Token(token), actor.id).await?;
     }
     Ok(())
@@ -213,8 +226,11 @@ pub(super) async fn sign_in(
     let user = match verify_password(ctx, identifier, &masked, password).await? {
         Checked::Active(user) => user,
         Checked::Waiting(user) => {
-            verification::send_link_to(ctx, user);
-            return Err(credentials::invalid());
+            let refuse = async {
+                verification::send_link_to(ctx, user);
+                Err(credentials::invalid())
+            };
+            return least_time::at_least(refuse).await;
         }
     };
     let mut tx = ctx.pool.begin().await?;
