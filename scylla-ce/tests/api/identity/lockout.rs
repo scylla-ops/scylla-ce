@@ -1,5 +1,5 @@
 //! The tests of the lockout with attempts that come at the same time: a right password that finds a
-//! lock after its check, and several good sign-ins.
+//! lock or a new password after its check, an attempt during a lock, and several good sign-ins.
 
 use std::time::{Duration, Instant};
 
@@ -15,33 +15,36 @@ use crate::identity::mails::SETTLE;
 /// The email of the one account of a test.
 const EMAIL: &str = "ada@example.com";
 
-/// Signs in with the right password, and locks the account during the check of the password.
-/// Returns the code of the refusal and the time of the answer after the lock.
-async fn sign_in_during_a_lock(app: &TestApp) -> (Code, Duration) {
+/// Locks the account of a test, as the fifth failure does.
+const LOCK: &str = "UPDATE passwords
+    SET failed_attempts = 5, locked_until = now() + interval '1 minute'";
+
+/// Signs in with the right password, and changes the row of the password during its check. Returns
+/// the code of the refusal and the time of the request.
+async fn sign_in_during(app: &TestApp, change: &'static str) -> (Code, Duration) {
     // Hold the row of the password, as a failure does.
-    let mut failure = app.pool.begin().await.unwrap();
+    let mut other = app.pool.begin().await.unwrap();
     sqlx::query("SELECT user_id FROM passwords FOR UPDATE")
-        .execute(&mut *failure)
+        .execute(&mut *other)
         .await
         .unwrap();
 
-    // Lock the account when the sign-in waits for this row.
+    // Change the row when the sign-in waits for it.
     let start = Instant::now();
     let (answer, ()) = tokio::join!(app.sign_in(EMAIL, PASSWORD), async {
         wait_for_a_lock(app).await;
-        sqlx::query(
-            "UPDATE passwords
-             SET failed_attempts = 5, locked_until = now() + interval '1 minute'",
-        )
-        .execute(&mut *failure)
-        .await
-        .unwrap();
-        failure.commit().await.unwrap();
+        sqlx::query(change).execute(&mut *other).await.unwrap();
+        other.commit().await.unwrap();
     });
-    (
-        answer.expect_err("the account has a lock").code(),
-        start.elapsed(),
-    )
+    (answer.expect_err("a refusal").code(), start.elapsed())
+}
+
+/// Returns the count of the sessions.
+async fn sessions(app: &TestApp) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM sessions")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap()
 }
 
 /// A right password opens no session when other attempts lock the account during its check. The
@@ -53,11 +56,7 @@ async fn sign_in_refuses_the_right_password_after_a_lock_during_its_check(pool: 
     account(&app, EMAIL, None).await;
 
     // when
-    let (code, time) = sign_in_during_a_lock(&app).await;
-    let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
-        .fetch_one(&app.pool)
-        .await
-        .unwrap();
+    let (code, time) = sign_in_during(&app, LOCK).await;
     let after = app.sign_in(EMAIL, PASSWORD).await.unwrap_err().code();
 
     // then
@@ -66,7 +65,44 @@ async fn sign_in_refuses_the_right_password_after_a_lock_during_its_check(pool: 
         (Code::Unauthenticated, Code::Unauthenticated)
     );
     assert!(time >= LEAST, "{time:?}");
-    assert_eq!((sessions, failures(&app).await), (0, 5));
+    assert_eq!((sessions(&app).await, failures(&app).await), (0, 5));
+}
+
+/// A password that changes during its check opens no session, and counts as a wrong one.
+#[sqlx::test(migrations = false)]
+async fn sign_in_refuses_a_password_that_changed_during_its_check(pool: PgPool) {
+    // given
+    let app = app(pool).await;
+    account(&app, EMAIL, None).await;
+
+    // when
+    let (code, time) = sign_in_during(&app, "UPDATE passwords SET hash = 'another'").await;
+
+    // then
+    assert_eq!(code, Code::Unauthenticated);
+    assert!(time >= LEAST, "{time:?}");
+    assert_eq!((sessions(&app).await, failures(&app).await), (0, 1));
+}
+
+/// An attempt during a lock writes nothing: it does not wait for the row of the password.
+#[sqlx::test(migrations = false)]
+async fn sign_in_counts_no_attempt_during_a_lock(pool: PgPool) {
+    // given
+    let app = app(pool).await;
+    account(&app, EMAIL, None).await;
+    sqlx::query(LOCK).execute(&app.pool).await.unwrap();
+    let mut other = app.pool.begin().await.unwrap();
+    sqlx::query("SELECT user_id FROM passwords FOR UPDATE")
+        .execute(&mut *other)
+        .await
+        .unwrap();
+
+    // when
+    let answer = tokio::time::timeout(Duration::from_secs(5), app.sign_in(EMAIL, PASSWORD)).await;
+
+    // then
+    let refused = answer.expect("an answer with no wait for the row");
+    assert_eq!(refused.unwrap_err().code(), Code::Unauthenticated);
 }
 
 /// A waiting account that gets a lock during the check of its right password sends no link.
@@ -77,7 +113,7 @@ async fn sign_in_sends_no_link_after_a_lock_during_its_check(pool: PgPool) {
     account(&app, EMAIL, Some("users SET status = 'pending' WHERE id")).await;
 
     // when
-    let (code, _) = sign_in_during_a_lock(&app).await;
+    let (code, _) = sign_in_during(&app, LOCK).await;
     tokio::time::sleep(SETTLE).await;
 
     // then

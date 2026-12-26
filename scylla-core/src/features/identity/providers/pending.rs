@@ -135,19 +135,19 @@ pub(crate) async fn link_with_password(
     tx.commit().await?;
     let row = row.ok_or(Error::NotFound("pending link"))?;
     let user = row.user;
-    match verify_password(ctx, row.email.clone(), &user.to_string(), password).await {
-        Ok(Checked::Active(owner)) if owner == user => {}
+    let checked = verify_password(ctx, row.email.clone(), &user.to_string(), password).await;
+    let mut tx = match checked {
+        Ok(Checked::Active(owner, tx)) if owner == user => tx,
         Ok(Checked::Waiting(..)) => {
             return Err(refused("EMAIL_NOT_VERIFIED", "verify your email first"));
         }
-        Ok(Checked::Active(_)) | Err(Error::Access(AccessError::Unauthenticated(_))) => {
+        Ok(Checked::Active(..)) | Err(Error::Access(AccessError::Unauthenticated(_))) => {
             return Err(refused("WRONG_PASSWORD", "the password is not valid"));
         }
         Err(error) => return Err(error),
-    }
+    };
 
     // Take the link one time, link the identity, and open the session.
-    let mut tx = ctx.pool.begin().await?;
     if !pending_store::delete_pending_link(&mut tx, &hash).await? {
         return Err(Error::NotFound("pending link"));
     }

@@ -10,7 +10,7 @@ pub(crate) use emails::{
     verify_email, EmailAccount,
 };
 pub(crate) use passwords::{
-    credentials, is_locked, password_hash, record_failure, set_password, Lock,
+    credentials, lock_password, password_hash, record_failure, set_password, Credentials, Lock,
 };
 pub(crate) use users::{
     avatar_image, delete_user, find_user, insert_user, list_users, lock_user, record_sign_in,

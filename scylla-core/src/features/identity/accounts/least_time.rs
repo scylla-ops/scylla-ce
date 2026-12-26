@@ -11,6 +11,7 @@ const LEAST: Duration = Duration::from_millis(100);
 /// The least time of one answer. It starts at the end of the hash, before any work that depends on
 /// the account.
 pub(crate) struct LeastTime {
+    /// The soonest time of the answer.
     end: Instant,
 }
 

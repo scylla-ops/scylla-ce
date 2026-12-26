@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT coalesce(locked_until > now(), false) AS \"locked!\"\n           FROM passwords WHERE user_id = $1\n           FOR UPDATE",
+  "query": "SELECT coalesce(locked_until > now(), false) AS \"locked!\"\n           FROM passwords WHERE user_id = $1 AND hash = $2\n           FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -12,12 +12,13 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "41a5b9c8e7bbeb7c68daeb4844e406a7fc7eaf9edf2b7baa91e1c62b49929823"
+  "hash": "8524a1cef1b91ebc6a5aca775b002debcd296653744261a7859891ebdd18d425"
 }

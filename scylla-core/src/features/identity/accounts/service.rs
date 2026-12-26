@@ -227,15 +227,14 @@ pub(super) async fn sign_in(
     client: &Client,
 ) -> Result<(Actor, Opened), Error> {
     let masked = mask_identifier(&identifier);
-    let user = match verify_password(ctx, identifier, &masked, password).await? {
-        Checked::Active(user) => user,
+    let (user, mut tx) = match verify_password(ctx, identifier, &masked, password).await? {
+        Checked::Active(user, tx) => (user, tx),
         Checked::Waiting(user, least) => {
             verification::send_link_to(ctx, user);
             least.end().await;
             return Err(credentials::invalid());
         }
     };
-    let mut tx = ctx.pool.begin().await?;
     store::record_sign_in(&mut tx, user).await?;
     let methods = ["password".to_owned()];
     let ttl = ctx.settings.session_ttl;
