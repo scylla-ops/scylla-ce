@@ -137,7 +137,7 @@ pub(crate) async fn link_with_password(
     let user = row.user;
     match verify_password(ctx, row.email.clone(), &user.to_string(), password).await {
         Ok(Checked::Active(owner)) if owner == user => {}
-        Ok(Checked::Waiting(_)) => {
+        Ok(Checked::Waiting(..)) => {
             return Err(refused("EMAIL_NOT_VERIFIED", "verify your email first"));
         }
         Ok(Checked::Active(_)) | Err(Error::Access(AccessError::Unauthenticated(_))) => {

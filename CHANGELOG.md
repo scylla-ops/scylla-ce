@@ -13,6 +13,7 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
   the password. A sign-in with the right password of an active account has no wait.
 - A wrong password counts for the lockout of the account, also when the client closes the request
   after the check of the password.
+- The attempts of one account that come at the same time pass the lockout one after the other.
 
 ## [0.8.6] - 2026-12-25
 

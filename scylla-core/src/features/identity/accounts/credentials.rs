@@ -7,7 +7,8 @@ use scylla_extension::AccessError;
 use time::OffsetDateTime;
 use tracing::Instrument;
 
-use super::{least_time, mails, password, store, AccountContext};
+use super::least_time::LeastTime;
+use super::{mails, password, store, AccountContext};
 use crate::features::notifications::{self, kinds};
 use crate::Error;
 
@@ -16,8 +17,8 @@ pub(crate) enum Checked {
     /// The account is active.
     Active(ActorId),
     /// The account waits for the check of its email: the caller must refuse it. An answer that must
-    /// not tell that the account exists needs `least_time::at_least`.
-    Waiting(ActorId),
+    /// not tell that the account exists comes after the end of the least time.
+    Waiting(ActorId, LeastTime),
 }
 
 /// Checks an email or a handle and a password, and returns the user. Each refusal has the same
@@ -48,6 +49,13 @@ pub(crate) async fn verify_password(
         .as_ref()
         .and_then(|credentials| credentials.hash.clone());
     let matches = password::verify(password, hash.filter(|_| !locked)).await;
+    let least = LeastTime::start();
+
+    // Read the lock of a right password again, after the failures that came during its check.
+    let locked = match &credentials {
+        Some(found) if matches => is_locked(ctx, found.user).await?,
+        _ => locked,
+    };
 
     // Give the right password of an active or a waiting account its answer at once.
     let reason = match &credentials {
@@ -58,7 +66,7 @@ pub(crate) async fn verify_password(
             UserStatus::Active => return Ok(Checked::Active(found.user)),
             UserStatus::Pending => {
                 failed(label, "not_verified");
-                return Ok(Checked::Waiting(found.user));
+                return Ok(Checked::Waiting(found.user, least));
             }
             UserStatus::Disabled => "disabled",
         },
@@ -68,10 +76,20 @@ pub(crate) async fn verify_password(
     // Count a wrong password, and refuse after the least time.
     let wrong = credentials.as_ref().filter(|_| !matches);
     let count = count_failure(ctx.clone(), wrong.map(|found| found.user));
-    least_time::at_least(tokio::spawn(count.in_current_span()))
-        .await
+    let counted = tokio::spawn(count.in_current_span()).await;
+    least.end().await;
+    counted
         .map_err(|error| Error::Internal(format!("the count of a failure stopped: {error}")))??;
     Err(invalid())
+}
+
+/// Returns `true` if the account has a lock now. The attempts of one account that come at the same
+/// time pass here and in `count_failure` one after the other.
+async fn is_locked(ctx: &AccountContext, user: ActorId) -> Result<bool, Error> {
+    let mut tx = ctx.pool.begin().await?;
+    let locked = store::is_locked(&mut tx, user).await?;
+    tx.commit().await?;
+    Ok(locked)
 }
 
 /// Counts a failed password of a user, if there is one, and records its lockout. It runs in a task,

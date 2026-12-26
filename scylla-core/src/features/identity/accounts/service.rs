@@ -13,8 +13,9 @@ use sqlx::PgPool;
 use tonic::codegen::http::HeaderMap;
 
 use super::credentials::{self, verify_password, Checked};
+use super::least_time::LeastTime;
 use super::one_time::{self, Purpose};
-use super::{least_time, mails, password, personal, store, verification, AccountContext};
+use super::{mails, password, personal, store, verification, AccountContext};
 use crate::features::identity::sessions::{self, Client, Opened};
 use crate::features::identity::{actors, admins, terms};
 use crate::features::tenancy::invitations::{self, Pick};
@@ -139,7 +140,10 @@ pub(super) async fn sign_up(ctx: &AccountContext, input: SignUp) -> Result<(), E
 
     // Create the user, or tell the owner of a known email, in the same time.
     let hash = password::hash(input.password.as_str().to_owned()).await?;
-    least_time::at_least(register(ctx, input, &hash, accepted.as_deref())).await
+    let least = LeastTime::start();
+    let registered = register(ctx, input, &hash, accepted.as_deref()).await;
+    least.end().await;
+    registered
 }
 
 /// Creates the user of a checked sign-up, or sends a mail to the owner of a known email.
@@ -225,12 +229,10 @@ pub(super) async fn sign_in(
     let masked = mask_identifier(&identifier);
     let user = match verify_password(ctx, identifier, &masked, password).await? {
         Checked::Active(user) => user,
-        Checked::Waiting(user) => {
-            let refuse = async {
-                verification::send_link_to(ctx, user);
-                Err(credentials::invalid())
-            };
-            return least_time::at_least(refuse).await;
+        Checked::Waiting(user, least) => {
+            verification::send_link_to(ctx, user);
+            least.end().await;
+            return Err(credentials::invalid());
         }
     };
     let mut tx = ctx.pool.begin().await?;

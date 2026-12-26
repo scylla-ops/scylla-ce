@@ -5,8 +5,8 @@
 //! with their limits and their CI identities, the personal tokens and their switches, the streams
 //! of the runners, the samples of their machines and their install scripts, the state of a user,
 //! the export of its data, its acceptances of the terms with their proof after a deletion, the
-//! origin of its sign-up, the hook after a sign-up, the hooks of a user, and the least time of the
-//! answers about an account.
+//! origin of its sign-up, the hook after a sign-up, the hooks of a user, the least time of the
+//! answers about an account, and the lockout with attempts that come at the same time.
 
 pub(crate) mod accounts;
 mod admins;
@@ -28,6 +28,7 @@ mod handles;
 mod idp;
 mod install;
 mod keys;
+mod lockout;
 mod mail_outbox;
 pub(crate) mod mails;
 mod oidc;

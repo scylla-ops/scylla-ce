@@ -12,13 +12,13 @@ use crate::app;
 use crate::identity::accounts::{app_in, PASSWORD};
 
 /// The least time of an answer after the hash of a password.
-const LEAST: Duration = Duration::from_millis(100);
+pub(super) const LEAST: Duration = Duration::from_millis(100);
 
 /// A password that no account of these tests has.
 const WRONG: &str = "not the password of an account";
 
 /// Adds an active account, and a lock or a state if `change` gives one.
-async fn account(app: &TestApp, email: &str, change: Option<&str>) {
+pub(super) async fn account(app: &TestApp, email: &str, change: Option<&str>) {
     let user = app.user_with(email, Some(PASSWORD)).await;
     if let Some(change) = change {
         let change = format!("UPDATE {change} = $1");
@@ -90,7 +90,7 @@ async fn sign_up_answers_each_email_after_the_least_time(pool: PgPool) {
 }
 
 /// Returns the count of the failures of the one password.
-async fn failures(app: &TestApp) -> i32 {
+pub(super) async fn failures(app: &TestApp) -> i32 {
     sqlx::query_scalar("SELECT failed_attempts FROM passwords")
         .fetch_one(&app.pool)
         .await
@@ -98,7 +98,7 @@ async fn failures(app: &TestApp) -> i32 {
 }
 
 /// Waits until a statement of the test database waits for a lock.
-async fn wait_for_a_lock(app: &TestApp) {
+pub(super) async fn wait_for_a_lock(app: &TestApp) {
     for _ in 0..500 {
         let waiting: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM pg_stat_activity
