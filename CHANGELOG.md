@@ -7,6 +7,13 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+### Changed
+
+- A refused sign-in and a sign-up have a least answer time: 100 ms after the check or the hash of
+  the password. A sign-in with the right password of an active account has no wait.
+- A wrong password counts for the lockout of the account, also when the client closes the request
+  before the answer.
+
 ## [0.8.6] - 2026-12-25
 
 The sign-in and the sign-up follow one rule: an account route never tells if an email exists. Each
