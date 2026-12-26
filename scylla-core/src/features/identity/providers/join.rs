@@ -91,9 +91,11 @@ async fn find(
         if status != Some(UserStatus::Active) {
             return Err(refused("ACCOUNT_INACTIVE", "the account is not active"));
         }
+
+        // Write the password before the identity, in the order of `link_with_password`.
+        accounts::record_sign_in(&mut tx, user).await?;
         let picture = identity.picture.as_deref();
         picture_store::set_picture(&mut tx, provider.id, &identity.subject, picture).await?;
-        accounts::record_sign_in(&mut tx, user).await?;
         let opened = sessions::open(&mut tx, user, &methods, client, ttl).await?;
         tx.commit().await?;
         accounts::signed_in(user, &provider.slug, opened.session);

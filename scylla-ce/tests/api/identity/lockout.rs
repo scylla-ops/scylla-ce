@@ -84,7 +84,7 @@ async fn sign_in_refuses_a_password_that_changed_during_its_check(pool: PgPool) 
     assert_eq!((sessions(&app).await, failures(&app).await), (0, 1));
 }
 
-/// An attempt during a lock writes nothing: it does not wait for the row of the password.
+/// An attempt during a lock does not wait for the row of the password, and the count stays.
 #[sqlx::test(migrations = false)]
 async fn sign_in_counts_no_attempt_during_a_lock(pool: PgPool) {
     // given
@@ -99,10 +99,12 @@ async fn sign_in_counts_no_attempt_during_a_lock(pool: PgPool) {
 
     // when
     let answer = tokio::time::timeout(Duration::from_secs(5), app.sign_in(EMAIL, PASSWORD)).await;
+    other.rollback().await.unwrap();
 
     // then
     let refused = answer.expect("an answer with no wait for the row");
     assert_eq!(refused.unwrap_err().code(), Code::Unauthenticated);
+    assert_eq!((sessions(&app).await, failures(&app).await), (0, 5));
 }
 
 /// A waiting account that gets a lock during the check of its right password sends no link.
