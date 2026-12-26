@@ -13,7 +13,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.8.6"
+version = "0.8.7"
 edition = "2021"
 rust-version = "1.94"
 publish = false
@@ -33,7 +33,7 @@ scylla-core = { path = "scylla-core" }
 scylla-domain = { path = "scylla-domain" }
 scylla-extension = { path = "scylla-extension" }
 scylla-macros = { path = "scylla-macros" }
-scylla-proto = { path = "scylla-proto", version = "=0.8.6" }
+scylla-proto = { path = "scylla-proto", version = "=0.8.7" }
 scylla-testkit = { path = "scylla-testkit" }
 
 argon2 = "0.6.0"

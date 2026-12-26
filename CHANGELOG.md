@@ -7,6 +7,14 @@ the reason for each choice. An entry marked **Breaking** changes what a deploy o
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-26
+
+The sign-in with a password and the sign-up follow stricter rules: one least time for each refusal,
+and one order for the attempts of one account. The web app of this release is `scylla-web` 0.8.7,
+and the runner has the same code as 0.8.6. The server has no new migration and no new setting. The
+upgrade from 0.8.6 keeps the data, and the runners of 0.8.0 to 0.8.6 and of 0.7.7 keep working. The
+server of 0.8.6 runs on the same schema.
+
 ### Changed
 
 - A refused sign-in and a sign-up have a least answer time: 100 ms after the check or the hash of
@@ -669,7 +677,8 @@ place: read the **Breaking** entries of Changed before you move from 0.6.
   each released migration, and a test fails when a released migration changes or goes, or when a
   migration has a CR. The SpiceDB schema also only grows.
 
-[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.6...HEAD
+[Unreleased]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.7...HEAD
+[0.8.7]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/scylla-ops/scylla-ce/compare/v0.8.3...v0.8.4
