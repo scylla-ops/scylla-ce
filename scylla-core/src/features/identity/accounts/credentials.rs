@@ -3,21 +3,34 @@
 
 use scylla_domain::identity::actors::ActorId;
 use scylla_domain::identity::users::{Identifier, UserStatus};
-use scylla_extension::AccessError;
+use scylla_extension::{AccessError, Tx};
 use time::OffsetDateTime;
 use tracing::Instrument;
 
-use super::{least_time, mails, password, store, AccountContext};
+use super::least_time::LeastTime;
+use super::store::{self, Credentials};
+use super::{mails, password, AccountContext};
 use crate::features::notifications::{self, kinds};
 use crate::Error;
 
 /// The user of a right password.
 pub(crate) enum Checked {
-    /// The account is active.
-    Active(ActorId),
+    /// The account is active. The session opens in the transaction, which keeps the row of the
+    /// password: a failure or a new password at the same time comes after the session.
+    Active(ActorId, Tx<'static>),
     /// The account waits for the check of its email: the caller must refuse it. An answer that must
-    /// not tell that the account exists needs `least_time::at_least`.
-    Waiting(ActorId),
+    /// not tell that the account exists comes after the end of the least time.
+    Waiting(ActorId, LeastTime),
+}
+
+/// What the check of a password finds for a known account.
+enum Attempt {
+    /// The password is right, and the transaction keeps its row.
+    Right(Tx<'static>),
+    /// The password is wrong, or it changed during the check.
+    Wrong,
+    /// The account has a lock.
+    Locked,
 }
 
 /// Checks an email or a handle and a password, and returns the user. Each refusal has the same
@@ -48,30 +61,55 @@ pub(crate) async fn verify_password(
         .as_ref()
         .and_then(|credentials| credentials.hash.clone());
     let matches = password::verify(password, hash.filter(|_| !locked)).await;
+    let least = LeastTime::start();
+
+    // Read a right password again, after the failures and the changes that came during its check.
+    let attempt = match &credentials {
+        Some(_) if locked => Attempt::Locked,
+        Some(found) if matches => read_again(ctx, found).await?,
+        _ => Attempt::Wrong,
+    };
 
     // Give the right password of an active or a waiting account its answer at once.
-    let reason = match &credentials {
-        None => "unknown",
-        Some(_) if locked => "locked",
-        Some(_) if !matches => "password",
-        Some(found) => match found.status {
-            UserStatus::Active => return Ok(Checked::Active(found.user)),
+    let (reason, wrong) = match (&credentials, attempt) {
+        (None, _) => ("unknown", None),
+        (Some(_), Attempt::Locked) => ("locked", None),
+        (Some(found), Attempt::Wrong) => ("password", Some(found.user)),
+        (Some(found), Attempt::Right(tx)) => match found.status {
+            UserStatus::Active => return Ok(Checked::Active(found.user, tx)),
             UserStatus::Pending => {
+                tx.rollback().await?;
                 failed(label, "not_verified");
-                return Ok(Checked::Waiting(found.user));
+                return Ok(Checked::Waiting(found.user, least));
             }
-            UserStatus::Disabled => "disabled",
+            UserStatus::Disabled => {
+                tx.rollback().await?;
+                ("disabled", None)
+            }
         },
     };
     failed(label, reason);
 
     // Count a wrong password, and refuse after the least time.
-    let wrong = credentials.as_ref().filter(|_| !matches);
-    let count = count_failure(ctx.clone(), wrong.map(|found| found.user));
-    least_time::at_least(tokio::spawn(count.in_current_span()))
-        .await
+    let count = count_failure(ctx.clone(), wrong);
+    let counted = tokio::spawn(count.in_current_span()).await;
+    least.end().await;
+    counted
         .map_err(|error| Error::Internal(format!("the count of a failure stopped: {error}")))??;
     Err(invalid())
+}
+
+/// Reads the password of an account again, after the hash of a right one. The attempts of one
+/// account that come at the same time pass here and in `count_failure` one after the other.
+async fn read_again(ctx: &AccountContext, found: &Credentials) -> Result<Attempt, Error> {
+    let mut tx = ctx.pool.begin().await?;
+    let hash = found.hash.as_deref().unwrap_or_default();
+    let locked = store::lock_password(&mut tx, found.user, hash).await?;
+    if locked == Some(false) {
+        return Ok(Attempt::Right(tx));
+    }
+    tx.rollback().await?;
+    Ok(locked.map_or(Attempt::Wrong, |_| Attempt::Locked))
 }
 
 /// Counts a failed password of a user, if there is one, and records its lockout. It runs in a task,
@@ -96,7 +134,7 @@ async fn count_failure(ctx: AccountContext, user: Option<ActorId>) -> Result<(),
 }
 
 /// Records the fact of a lockout, at most one for each hour. Returns `true` for a new fact.
-async fn record_lock(tx: &mut scylla_extension::Tx<'_>, user: ActorId) -> Result<bool, Error> {
+async fn record_lock(tx: &mut Tx<'_>, user: ActorId) -> Result<bool, Error> {
     let hour = OffsetDateTime::now_utc().unix_timestamp() / 3600;
     let fact = kinds::about(kinds::ACCOUNT_LOCKED, user).dedupe(format!("locked:{user}:{hour}"));
     notifications::emit(tx, fact).await

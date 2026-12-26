@@ -81,6 +81,26 @@ pub(crate) async fn record_failure(tx: &mut Tx<'_>, user: ActorId) -> Result<Opt
     }))
 }
 
+/// Keeps the row of a password until the end of the transaction, after each failure and each
+/// change that another transaction writes now. Returns `true` if the account has a lock, or `None`
+/// if the user does not have this hash any more.
+pub(crate) async fn lock_password(
+    tx: &mut Tx<'_>,
+    user: ActorId,
+    hash: &str,
+) -> Result<Option<bool>, Error> {
+    let locked = sqlx::query_scalar!(
+        r#"SELECT coalesce(locked_until > now(), false) AS "locked!"
+           FROM passwords WHERE user_id = $1 AND hash = $2
+           FOR UPDATE"#,
+        user.to_db(),
+        hash,
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(locked)
+}
+
 /// Sets the password of a user, and removes its lock.
 pub(crate) async fn set_password(tx: &mut Tx<'_>, user: ActorId, hash: &str) -> Result<(), Error> {
     sqlx::query!(
