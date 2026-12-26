@@ -40,7 +40,7 @@ nodes:
       set -eu
       . /usr/local/lib/scylla-ci/env.sh
       db="$CI_NAME-db" spicedb="$CI_NAME-spicedb"
-      trap 'docker rm -f "$db" "$spicedb" >/dev/null 2>&1 || true' EXIT
+      trap 'docker rm --force --volumes "$db" "$spicedb" >/dev/null 2>&1 || true' EXIT
       docker run -d --name "$db" --network "$CI_NETWORK" -e POSTGRES_USER=scylla -e POSTGRES_PASSWORD=scylla \
         -e POSTGRES_DB=scylla postgres:18-alpine postgres -c max_connections=500 -c fsync=off
       docker run -d --name "$spicedb" --network "$CI_NETWORK" authzed/spicedb:v1.57.0 serve-testing
