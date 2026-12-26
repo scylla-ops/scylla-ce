@@ -15,7 +15,7 @@ pub(super) async fn at_least<T>(work: impl Future<Output = T>) -> T {
 
 #[cfg(test)]
 mod tests {
-    use tokio::time::{pause, sleep, Instant};
+    use tokio::time::{sleep, Instant};
 
     use super::*;
 
@@ -27,10 +27,9 @@ mod tests {
     }
 
     /// A short work gets its answer after the least time, and a longer one at its end.
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn at_least_waits_for_the_least_time() {
         // given
-        pause();
         let longer = LEAST * 3;
 
         // when
